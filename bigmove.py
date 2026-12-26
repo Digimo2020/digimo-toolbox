@@ -27,7 +27,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.1.9"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.0"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -171,49 +171,80 @@ class Api:
             r["thumb"] = capture.thumbnail(r["path"])
             items.append(r)
         return {"folder": folder, "clipboard": s["capture_clipboard"], "notes": s["capture_notes"], "notesOk": sys.platform == "win32",
-                "recent": items,
+                "recent": items, "total": len(capture.all_pictures(folder)),
                 "startup": s["start_with_windows"] if tray.supported()
                 else tray_mac.starts_at_login() if sys.platform == "darwin" else None,
                 "mac": sys.platform == "darwin",
                 "area": sys.platform in ("win32", "darwin")}
 
+    def capture_delete(self, path):
+        """The little bin on a picture: moves it to the Recycle Bin (never a permanent delete)."""
+        try:
+            capture.trash(path, self._capture_folder())
+            return {"ok": True}
+        except ValueError as e:
+            return {"error": str(e)}
+        except Exception as e:
+            return {"error": "Could not move it to the Recycle Bin: %s" % e}
+
+    def capture_clear_all(self):
+        """Clear all: every picture of the capture folder goes to the Recycle Bin."""
+        try:
+            n = capture.trash_many(capture.all_pictures(self._capture_folder()), self._capture_folder())
+            return {"ok": True, "count": n}
+        except Exception as e:
+            return {"error": "Could not move them to the Recycle Bin: %s" % e}
+
     def capture_now(self, kind):
-        """kind = "full" or "area". The window hides while the picture is taken."""
+        """kind = "full" or "area". The window hides while the picture is taken. With a tray
+        icon it then stays hidden (the picture is already copied: just paste it), and a small
+        note from the tray says so. Cancelled or failed: the window comes back."""
         if not self._capture_lock.acquire(blocking=False):
             return {"error": "A capture is already running."}
         try:
-            return self._capture(kind, show_after=True)
+            r = self._capture(kind, show_after=True)
         finally:
             self._capture_lock.release()
+        if self._tray and not r.get("cancelled") and r.get("path"):
+            self._notify_capture(r)
+        return r
 
     def capture_from_tray(self, kind, window_was_open):
-        """Tray double-click or menu. The window hides only if it was open, and comes
-        back afterwards; a small note from the tray says what happened."""
+        """Tray click or menu. The window hides only if it was open, and stays hidden after
+        a saved picture; a small note from the tray says what happened."""
         if not self._capture_lock.acquire(blocking=False):
             return
         try:
             r = self._capture(kind, show_after=window_was_open)
         finally:
             self._capture_lock.release()
-        t = self._tray
         if r.get("cancelled"):
             return
-        if t:
-            if not r.get("path"):
-                t.notify("Snap failed", r.get("error") or "Unknown problem", error=True)
-            else:
-                name = os.path.basename(r["path"])
-                t.notify("Picture saved" + (" and copied" if r.get("copied") else ""),
-                         name + ("  -  paste it with Ctrl+V" if r.get("copied") else "")
-                         + ("\nNot copied: " + r["error"] if r.get("error") else "")
-                         + "\nClick here to open it.", r["path"], error=bool(r.get("error")))
+        self._notify_capture(r)
         if r.get("path") and self._window:
             try:
                 self._window.evaluate_js("window.bmCaptured && window.bmCaptured(%s)" % json.dumps(r["path"]))
             except Exception:
                 pass
 
+    def _notify_capture(self, r):
+        """The small note next to the clock: saved (and copied), or what went wrong."""
+        t = self._tray
+        if not t:
+            return
+        if not r.get("path"):
+            t.notify("Snap failed", r.get("error") or "Unknown problem", error=True)
+            return
+        name = os.path.basename(r["path"])
+        t.notify("Picture saved" + (" and copied" if r.get("copied") else ""),
+                 name + ("  -  paste it with Ctrl+V" if r.get("copied") else "")
+                 + ("\nNot copied: " + r["error"] if r.get("error") else "")
+                 + "\nClick here to open it.", r["path"], error=bool(r.get("error")), sound=True)
+
     def _capture(self, kind, show_after):
+        """Take the picture. If the window was open it hides first. Afterwards it stays hidden
+        when a picture was saved and the tray icon exists (you came to paste, not to look at the
+        app); with no tray, or when cancelled or failed, it comes back."""
         import time
         if sys.platform == "darwin" and not tray_mac.screen_allowed():
             return {"path": None, "copied": False, "cancelled": False,
@@ -224,6 +255,7 @@ class Api:
         if was_open:
             win.hide()
             time.sleep(0.35)                 # let Windows finish fading the window out
+        r = {"path": None, "copied": False, "cancelled": False, "error": "No picture"}
         try:
             folder = self._capture_folder()
             cfg = settings.load()
@@ -235,7 +267,7 @@ class Api:
         except Exception as e:
             r = {"path": None, "copied": False, "cancelled": False, "error": str(e)}
         finally:
-            if was_open:
+            if was_open and not (self._tray and r.get("path")):
                 win.show()
         return r
 
@@ -251,13 +283,18 @@ class Api:
         return colors.describe(rgb) if rgb else None
 
     def color_pick(self):
-        """The window hides, the screen freezes, the user clicks one pixel."""
+        """The window hides, the screen freezes, the user clicks one pixel. If the color was
+        copied and there is a tray icon, the window stays hidden (just paste it) and a small
+        note from the tray says which color it was."""
         if not self._capture_lock.acquire(blocking=False):
             return {"error": "A capture is already running."}
         try:
-            return self._pick_color(show_after=True)
+            d = self._pick_color(show_after=True)
         finally:
             self._capture_lock.release()
+        if d.get("copied") and self._tray:
+            self._notify_color(d)
+        return d
 
     def _pick_color(self, show_after):
         import time
@@ -266,6 +303,19 @@ class Api:
         if was_open:
             win.hide()
             time.sleep(0.35)
+        d = self._pick_color_hidden()
+        if was_open and not (self._tray and d.get("copied")):
+            win.show()
+        return d
+
+    def _notify_color(self, d):
+        t = self._tray
+        if t:
+            t.notify("Color " + d["hex"] + (" copied" if d["copied"] else ""),
+                     d["name"] + "  -  " + d["formats"][1]["value"]
+                     + ("\nPaste it with Ctrl+V." if d["copied"] else ""))
+
+    def _pick_color_hidden(self):
         try:
             if sys.platform == "win32":
                 import picker_win
@@ -277,9 +327,6 @@ class Api:
                 return {"error": "Picking from the screen is not supported on this system yet."}
         except Exception as e:
             return {"error": str(e)}
-        finally:
-            if was_open:
-                win.show()
         if not r:
             return {"cancelled": True}
         x, y, rgb = r
@@ -308,10 +355,7 @@ class Api:
             if t:
                 t.notify("Hue failed", d["error"], error=True)
             return
-        if t:
-            t.notify("Color " + d["hex"] + (" copied" if d["copied"] else ""),
-                     d["name"] + "  -  " + d["formats"][1]["value"]
-                     + ("\nPaste it with Ctrl+V." if d["copied"] else ""))
+        self._notify_color(d)
         if self._window:
             try:
                 self._window.evaluate_js("window.bmColorPicked && window.bmColorPicked(%s)" % json.dumps(d))

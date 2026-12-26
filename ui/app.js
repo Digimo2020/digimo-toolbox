@@ -621,6 +621,7 @@
 
   // ---------- Screen capture tool ----------
   let capBusy = false;
+  const cap = { total: 0 };
   function capNote(text, bad) {
     const n = $("capNote");
     n.hidden = !text;
@@ -641,11 +642,16 @@
       $("startupRow").title = "Start with your Mac. Waits quietly in the menu bar, at the top of the screen.";
     }
     $("shotArea").hidden = !i.area;
-    $("recentCount").textContent = i.recent.length ? plural(i.recent.length, "picture") : "";
+    cap.total = i.total != null ? i.total : i.recent.length;
+    $("recentCount").textContent = i.recent.length ? plural(cap.total, "picture") : "";
+    $("picClear").hidden = !i.recent.length; $("clearAsk").hidden = true;
     $("recent").innerHTML = i.recent.map((r) =>
+      `<div class="pic-wrap" data-path="${esc(r.path)}">` +
       `<button class="pic${r.path === newPath ? " new" : ""}" data-path="${esc(r.path)}" title="Open ${esc(r.name)}">` +
       `<span class="pic-img" style="background-image:url('${r.thumb || ""}')"></span>` +
-      `<span class="pic-name">${esc(r.name.replace(/\.png$/i, ""))}</span></button>`).join("")
+      `<span class="pic-name">${esc(r.name.replace(/\.png$/i, ""))}</span></button>` +
+      `<button class="pic-del" title="Delete (goes to the Recycle Bin)" aria-label="Delete ${esc(r.name)}"><svg><use href="#i-trash"/></svg></button>` +
+      `</div>`).join("")
       || `<p class="empty">Empty</p>`;
   }
   async function shoot(kind) {
@@ -1913,7 +1919,40 @@
   });
   $("capSplit").addEventListener("dblclick", () => { root.style.removeProperty("--cap-left"); localStorage.removeItem("dt-cap-left"); });
 
-  $("recent").addEventListener("click", (e) => { const b = e.target.closest(".pic"); if (b) api.open_file(b.dataset.path); });
+  $("recent").addEventListener("click", async (e) => {
+    const wrap = e.target.closest(".pic-wrap");
+    if (!wrap) return;
+    if (e.target.closest(".pic-del")) {              // one click: the picture goes to the Recycle Bin
+      const btn = wrap.querySelector(".pic-del");
+      btn.disabled = true;
+      const r = await api.capture_delete(wrap.dataset.path);
+      if (r.error) { btn.disabled = false; capNote(r.error, true); return; }
+      wrap.remove();
+      cap.total = Math.max(0, cap.total - 1);
+      const n = $("recent").querySelectorAll(".pic-wrap").length;
+      $("recentCount").textContent = n ? plural(cap.total, "picture") : "";
+      $("picClear").hidden = !n; $("clearAsk").hidden = true;
+      if (!n) $("recent").innerHTML = `<p class="empty">Your pictures will show here.</p>`;
+      capNote("Moved to the Recycle Bin. You can bring it back from there.");
+    } else if (e.target.closest(".pic")) {
+      api.open_file(wrap.dataset.path);
+    }
+  });
+  // Clear all: one question, because it takes every picture
+  $("picClear").onclick = () => {
+    $("clearText").textContent = `Move all ${plural(cap.total, "picture")} to the Recycle Bin?`;
+    $("clearAsk").hidden = false; $("clearNo").focus();
+  };
+  $("clearNo").onclick = () => { $("clearAsk").hidden = true; };
+  $("clearYes").onclick = async () => {
+    $("clearYes").disabled = true;
+    const r = await api.capture_clear_all();
+    $("clearYes").disabled = false;
+    $("clearAsk").hidden = true;
+    if (r.error) { capNote(r.error, true); return; }
+    await capRefresh();
+    capNote(`Moved ${plural(r.count, "picture")} to the Recycle Bin. You can bring them back from there.`);
+  };
 
   // ---------- connect to Python (or a demo when opened in a browser) ----------
   function ready(a) {
