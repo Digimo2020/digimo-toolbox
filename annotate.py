@@ -103,39 +103,134 @@ def callout_layout(anchor, text_w, text_h, clip, pad_x=10, pad_y=6, gap=14, tail
             "below": below}
 
 
-def _near_line(p, a, b, reach):
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    length = dx * dx + dy * dy
-    t = 0 if length == 0 else max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
-    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) <= reach
-
-
-def hit_shape(s, p, bubble=None, reach=10):
-    """Is the mouse on this note? Boxes and circles can be grabbed anywhere inside.
-    bubble: the (x, y, w, h) of a text note, which depends on the font."""
-    a, b = s["p0"], s.get("p1", s["p0"])
-    if s["kind"] == "dot":
-        return math.hypot(p[0] - a[0], p[1] - a[1]) <= DOT_R + reach
-    if s["kind"] in ("line", "arrow"):
-        return _near_line(p, a, b, reach)
-    if s["kind"] == "text":
-        if bubble is None:
-            return False
-        x, y, w, h = bubble
-        return x <= p[0] <= x + w and y <= p[1] <= y + h or _near_line(p, a, (max(x, min(x + w, a[0])), y + h / 2), reach)
-    l, t, r, btm = norm_rect(a, b)
-    return l - reach <= p[0] <= r + reach and t - reach <= p[1] <= btm + reach
-
-
-def move_shape(s, dx, dy, box):
-    """A copy of the note, moved but kept whole inside the picture."""
-    l, t, r, b = norm_rect(s["p0"], s.get("p1", s["p0"]))
-    dx = max(box[0] - l, min(box[2] - r, dx))
-    dy = max(box[1] - t, min(box[3] - b, dy))
-    return dict(s, **{k: (s[k][0] + dx, s[k][1] + dy) for k in ("p0", "p1") if k in s})
-
-
 def shape_bounds(s, margin=26):
     """A box around a shape, for repainting only what changed."""
     l, t, r, b = norm_rect(s["p0"], s.get("p1", s["p0"]))
     return int(l - margin), int(t - margin), int(r + margin), int(b + margin)
+
+
+# ---------------------------------------------------------------------------
+# Editing a note after it is placed: pick it, move it, pull its handles, nudge it.
+# ---------------------------------------------------------------------------
+HIT = 9             # how close (picture pixels) a click must be to a line or an outline
+HANDLE_R = 6        # radius of a drag handle
+
+
+def handles(s):
+    """Where the drag handles of a shape are: {name: (x, y)}. Dots and text notes have none
+    (they are only moved). Lines and arrows: both ends. Boxes and circles: the four corners."""
+    k = s["kind"]
+    if k in ("line", "arrow"):
+        return {"p0": tuple(s["p0"]), "p1": tuple(s["p1"])}
+    if k in ("box", "circle"):
+        l, t, r, b = norm_rect(s["p0"], s["p1"])
+        return {"nw": (l, t), "ne": (r, t), "sw": (l, b), "se": (r, b)}
+    return {}
+
+
+def handle_at(s, p, radius=HANDLE_R + 4):
+    """The handle under point p, or None."""
+    best, best_d = None, radius
+    for name, (hx, hy) in handles(s).items():
+        d = math.hypot(p[0] - hx, p[1] - hy)
+        if d <= best_d:
+            best, best_d = name, d
+    return best
+
+
+def _seg_dist(p, a, b):
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    n = dx * dx + dy * dy
+    t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / n))
+    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
+
+
+def hit_shape(s, p, tol=HIT, text_rect=None, inside=False, bubble=None):
+    """True when point p is on the shape. Lines and outlines count when p is within `tol`
+    pixels; the inside of a box or circle does not (so another note can be drawn there),
+    unless inside=True (the Move tool: grab a box or circle anywhere).
+    text_rect = (x, y, w, h) of the speech bubble, which only the window can measure
+    (`bubble` is the same thing under its older name)."""
+    if text_rect is None:
+        text_rect = bubble
+    k = s["kind"]
+    x0, y0 = s["p0"]
+    if k == "dot":
+        return math.hypot(p[0] - x0, p[1] - y0) <= DOT_R + tol / 2
+    if k in ("line", "arrow"):
+        return _seg_dist(p, s["p0"], s["p1"]) <= tol
+    if k == "box":
+        l, t, r, b = norm_rect(s["p0"], s["p1"])
+        if not (l - tol <= p[0] <= r + tol and t - tol <= p[1] <= b + tol):
+            return False
+        inner = l + tol < p[0] < r - tol and t + tol < p[1] < b - tol
+        return inside or not inner
+    if k == "circle":
+        l, t, r, b = norm_rect(s["p0"], s["p1"])
+        a, c = (r - l) / 2.0, (b - t) / 2.0
+        cx, cy = l + a, t + c
+        if a < 1 or c < 1:
+            return abs(p[0] - cx) <= a + tol and abs(p[1] - cy) <= c + tol
+        radial = math.hypot((p[0] - cx) / a, (p[1] - cy) / c)
+        if inside and radial <= 1.0:
+            return True
+        return abs(radial - 1.0) * min(a, c) <= tol
+    if k == "text":
+        if math.hypot(p[0] - x0, p[1] - y0) <= tol:
+            return True
+        if text_rect:
+            x, y, w, h = text_rect
+            return x - 3 <= p[0] <= x + w + 3 and y - 3 <= p[1] <= y + h + 3
+        return False
+    return False
+
+
+def topmost_hit(shapes, p, tol=HIT, text_rect_of=None, inside=False):
+    """Index of the note on top at point p (the last one drawn), or None."""
+    for i in range(len(shapes) - 1, -1, -1):
+        s = shapes[i]
+        tr = text_rect_of(s) if (text_rect_of and s["kind"] == "text") else None
+        if hit_shape(s, p, tol, tr, inside):
+            return i
+    return None
+
+
+def move_shape(s, dx, dy, box):
+    """The shape moved by (dx, dy), pulled back so all of it stays inside box."""
+    l, t, r, b = box
+    xs = [s["p0"][0]] + ([s["p1"][0]] if "p1" in s else [])
+    ys = [s["p0"][1]] + ([s["p1"][1]] if "p1" in s else [])
+    dx = max(l - min(xs), min(r - max(xs), dx))
+    dy = max(t - min(ys), min(b - max(ys), dy))
+    out = dict(s)
+    out["p0"] = (s["p0"][0] + dx, s["p0"][1] + dy)
+    if "p1" in s:
+        out["p1"] = (s["p1"][0] + dx, s["p1"][1] + dy)
+    return out
+
+
+def resize_shape(s, name, p, box, keep_shape=False):
+    """Pull one handle of a line, arrow, box or circle to point p (kept inside box).
+    keep_shape (Shift): lines snap to 45 degrees, boxes and circles stay square."""
+    p = clamp_point(p, box)
+    out = dict(s)
+    k = s["kind"]
+    if k in ("line", "arrow"):
+        other = s["p1"] if name == "p0" else s["p0"]
+        if keep_shape:
+            p = clamp_point(constrain(k, other, p), box)
+        out[name] = p
+        return out
+    l, t, r, b = norm_rect(s["p0"], s["p1"])
+    fixed = {"nw": (r, b), "ne": (l, b), "sw": (r, t), "se": (l, t)}[name]
+    if keep_shape:
+        p = clamp_point(constrain(k, fixed, p), box)
+    out["p0"], out["p1"] = fixed, p
+    return out
+
+
+def text_hit_rect(s, text_w, text_h, clip):
+    """The bubble rectangle of a text note (what a click on the note has to hit)."""
+    return callout_layout(s["p0"], text_w, text_h, clip)["rect"]

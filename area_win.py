@@ -2,9 +2,11 @@
 darkened. Drag a box with the mouse; the box shows at full brightness with its size.
 
 With notes on (the default) letting go opens a small floating toolbar: move, dot, line, arrow,
-box, circle and a text note, a few colours, undo, cancel and done. The icons are small and
-grow smoothly when the mouse is over them. Enter or the check mark saves the picture with
-the notes on it. With notes off, letting go takes the picture straight away.
+box, circle and a text note, a few colours, undo, delete, cancel and done. The icons are small
+and grow smoothly when the mouse is over them. Notes stay editable until you save: click one to
+pick it, drag it to move it, pull its dots to resize it, click a colour to recolour it,
+double-click a text note to change the words, Delete to remove it, arrow keys to nudge it.
+Enter or the check mark saves the picture with the notes on it. With notes off, letting go takes the picture straight away.
 Esc or right-click cancels.
 
 Uses WinForms through pythonnet (already used by pywebview), so nothing extra is needed.
@@ -22,7 +24,7 @@ from System import Array                                              # noqa: E4
 from System.Drawing import (Bitmap, Brushes, Color, Font, FontStyle,  # noqa: E402
                             Graphics, GraphicsUnit, Pen, PointF, Rectangle, SolidBrush,
                             StringFormat, StringFormatFlags)
-from System.Drawing.Drawing2D import GraphicsPath, LineCap, LineJoin, SmoothingMode  # noqa: E402
+from System.Drawing.Drawing2D import DashStyle, GraphicsPath, LineCap, LineJoin, SmoothingMode  # noqa: E402
 from System.Drawing.Imaging import ImageLockMode, PixelFormat         # noqa: E402
 from System.Drawing.Text import TextRenderingHint                     # noqa: E402
 from System.Windows.Forms import (Clipboard, Control, Cursors, Form,  # noqa: E402
@@ -117,6 +119,9 @@ class Painter:
         self.fmt.FormatFlags = self.fmt.FormatFlags | StringFormatFlags.MeasureTrailingSpaces
         self.white_pen = Pen(Color.White, 2.0)
         self._pens, self._brushes = {}, {}
+        self._mbmp = Bitmap(1, 1, PixelFormat.Format32bppArgb)      # only used to measure text
+        self._mg = Graphics.FromImage(self._mbmp)
+        self.prepare(self._mg)
 
     def pen(self, rgb, width=annotate.STROKE):
         key = (tuple(rgb), width)
@@ -144,6 +149,15 @@ class Painter:
     def measure(self, g, text):
         size = g.MeasureString(text, self.font, PointF(0.0, 0.0), self.fmt)
         return float(size.Width), float(size.Height)
+
+    def text_rect(self, s, clip, editing=False):
+        """(x, y, w, h) of a text note's bubble, or None when it shows nothing."""
+        txt = s.get("text", "")
+        shown = txt if (txt or not editing) else "Type a note"
+        if not shown:
+            return None
+        tw, th = self.measure(self._mg, shown)
+        return annotate.callout_layout(s["p0"], max(tw, 8.0), th, clip)["rect"]
 
     def draw(self, g, s, clip, editing=False, caret=False):
         kind, col = s["kind"], s["color"]
@@ -194,7 +208,8 @@ class Painter:
             g.DrawLine(self.pen(ink, 2), cx, top + 2.0, cx, top + line_h - 2.0)
 
     def free(self):
-        for o in list(self._pens.values()) + list(self._brushes.values()) + [self.font, self.fmt, self.white_pen]:
+        for o in list(self._pens.values()) + list(self._brushes.values()) + [self.font, self.fmt, self.white_pen,
+                                                                           self._mg, self._mbmp]:
             try:
                 o.Dispose()
             except Exception:
@@ -225,11 +240,15 @@ class AreaSelector:
         self.stage = "select"       # "select" while dragging the box, "edit" while adding notes
         self.painter = None
         self.shapes = []
-        self.history = []           # the notes before each change, for Undo
-        self.moving = None          # (index, note as it was, where the mouse went down)
         self.drawing = None
         self.text = None
         self.text_active = False
+        self.selected = None        # index of the picked note in self.shapes
+        self.drag = None            # a move or a handle pull in progress
+        self.history = []           # earlier states of self.shapes, for Undo
+        self.edit_index = None      # set while an existing text note is being re-typed
+        self.edit_orig = None
+        self.edit_snapshot = None
         self.tool = None
         self.color = annotate.PALETTE[0][1]
         self.items, self.tb = [], None
@@ -275,6 +294,8 @@ class AreaSelector:
                 if self.text_active:
                     self.painter.draw(g, self.text, self.box, editing=True, caret=self.caret_on)
                 g.ResetClip()
+                if self.selected is not None and self.selected < len(self.shapes):
+                    self.paint_selection(g, self.shapes[self.selected])
             g.DrawRectangle(self.pen, rect)
             text = "%d x %d" % (r - l, b - t)
             size = g.MeasureString(text, self.font)
@@ -284,10 +305,57 @@ class AreaSelector:
             g.FillRectangle(self.label_bg, l, ly, int(size.Width) + 10, int(size.Height) + 4)
             g.DrawString(text, self.font, Brushes.White, float(l + 5), float(ly + 2))
         if self.stage == "edit":
-            self._paint_hint(g, lang.t("Pick a tool and mark the picture.   Enter or the check mark = save and copy.   Esc = cancel"))
+            self._paint_hint(g, self.hint_text())
             self.paint_toolbar(g)
         elif not self.box:
             self._paint_hint(g, lang.t("Drag a box over the part you want.   Esc = cancel"))
+
+    def hint_text(self):
+        if self.text_active:
+            return lang.t("Type your note.   Enter = done.   Shift+Enter = new line.   Esc = undo the change")
+        if self.selected is not None and self.selected < len(self.shapes):
+            if self.shapes[self.selected]["kind"] == "text":
+                return lang.t("Drag to move, pull the dots to resize, click a color to change it.   Double-click the words to edit.   Delete = remove.   Esc = let go")
+            return lang.t("Drag to move, pull the dots to resize, click a color to change it.   Delete = remove.   Esc = let go")
+        return lang.t("Pick a tool and mark the picture.   Click a note to move or change it.   Enter = save and copy.   Esc = cancel")
+
+    def paint_selection(self, g, s):
+        """A dashed frame and little round handles around the picked note (not saved in the picture)."""
+        Painter.prepare(g)
+        dark = Pen(Color.FromArgb(150, 0, 0, 0), 3.0)
+        white = Pen(Color.White, 1.5)
+        white.DashStyle = DashStyle.Dash
+        ring = Pen(GREEN, 2.0)
+        fill = SolidBrush(Color.White)
+        try:
+            r = self.sel_box(s)
+            if r:
+                rect = Rectangle(int(r[0]), int(r[1]), int(r[2] - r[0]), int(r[3] - r[1]))
+                g.DrawRectangle(dark, rect)
+                g.DrawRectangle(white, rect)
+            for hx, hy in annotate.handles(s).values():
+                rad = float(annotate.HANDLE_R)
+                g.FillEllipse(fill, float(hx - rad), float(hy - rad), 2 * rad, 2 * rad)
+                g.DrawEllipse(ring, float(hx - rad), float(hy - rad), 2 * rad, 2 * rad)
+        finally:
+            for o in (dark, white, ring, fill):
+                o.Dispose()
+
+    def sel_box(self, s):
+        """The frame drawn around a picked note: (l, t, r, b), or None for lines and arrows
+        (their two end handles say enough)."""
+        k = s["kind"]
+        if k in ("box", "circle"):
+            return annotate.norm_rect(s["p0"], s["p1"])
+        if k == "dot":
+            x, y = s["p0"]
+            rr = annotate.DOT_R + 5
+            return x - rr, y - rr, x + rr, y + rr
+        if k == "text":
+            tr = self.painter.text_rect(s, self.box)
+            if tr:
+                return tr[0] - 4, tr[1] - 4, tr[0] + tr[2] + 4, tr[1] + tr[3] + 4
+        return None
 
     def _paint_hint(self, g, hint):
         size = g.MeasureString(hint, self.font)
@@ -317,7 +385,15 @@ class AreaSelector:
             if not s:
                 continue
             if s["kind"] == "text":
-                self._inv_box()
+                tr = self.painter.text_rect(s, self.box, editing=True) if self.painter else None
+                if tr is None:
+                    self._inv_box()
+                    continue
+                x, y, w, h = tr
+                ax, ay = s["p0"]
+                l, t = int(min(x, ax) - 30), int(min(y, ay) - 30)
+                r, b = int(max(x + w, ax) + 30), int(max(y + h, ay) + 30)
+                self.form.Invalidate(Rectangle(l, t, r - l, b - t))
             else:
                 l, t, r, b = annotate.shape_bounds(s)
                 self.form.Invalidate(Rectangle(l, t, r - l, b - t))
@@ -332,6 +408,7 @@ class AreaSelector:
         items += [dict(kind="color", id=n, rgb=c, label=lang.t(n)) for n, c in annotate.PALETTE]
         items.append(dict(kind="sep"))
         items += [dict(kind="action", id="undo", label=lang.t("Undo  (Ctrl+Z)")),
+                  dict(kind="action", id="delete", label=lang.t("Delete the picked note  (Delete)")),
                   dict(kind="action", id="cancel", label=lang.t("Cancel  (Esc)")),
                   dict(kind="action", id="done", label=lang.t("Save and copy  (Enter)"))]
         for it in items:
@@ -455,7 +532,8 @@ class AreaSelector:
             b = SolidBrush(GREEN if accent else Color.FromArgb(46, 255, 255, 255))
             g.FillEllipse(b, float(cx - rad), float(cy - rad), 2 * rad, 2 * rad)
             b.Dispose()
-        ink = Color.FromArgb(255, 244, 246, 248)
+        dim = it["id"] == "delete" and self.selected is None
+        ink = Color.FromArgb(110 if dim else 255, 244, 246, 248)
         pen = Pen(ink, 1.8 * sc)
         pen.StartCap = LineCap.Round
         pen.EndCap = LineCap.Round
@@ -499,6 +577,10 @@ class AreaSelector:
             g.DrawBezier(pen, PointF(*map(float, P(-2, -3))), PointF(*map(float, P(7, -6))),
                          PointF(*map(float, P(8, 6))), PointF(*map(float, P(-3, 5))))
             g.FillPolygon(fill, _points([P(-8, -3), P(-2.5, -8), P(-2.5, 2)]))
+        elif i == "delete":
+            line(P(-6, -4), P(6, -4))
+            g.DrawLines(pen, _points([P(-2, -4), P(-2, -6.5), P(2, -6.5), P(2, -4)]))
+            g.DrawLines(pen, _points([P(-4, -2), P(-3.4, 7), P(3.4, 7), P(4, -2)]))
         elif i == "cancel":
             line(P(-5, -5), P(5, 5))
             line(P(-5, 5), P(5, -5))
@@ -551,34 +633,68 @@ class AreaSelector:
     def shift_down(self):
         return bool(int(Control.ModifierKeys) & int(Keys.Shift))
 
+    def text_rect_of(self, s):
+        return self.painter.text_rect(s, self.box)
+
+    def note_at(self, p):
+        """Index of the note under point p, or None."""
+        # with the Move tool on, a box or circle can be grabbed anywhere inside it
+        return annotate.topmost_hit(self.shapes, p, text_rect_of=self.text_rect_of, inside=self.tool == "move")
+
     def edit_cursor(self, x, y):
-        if self.tool and self.inside_box(x, y) and self.hit(x, y) is None and not (self.tb.Contains(x, y)):
-            if self.tool == "move":
-                want = Cursors.SizeAll if self.moving or self.note_at(x, y) is not None else Cursors.Default
-            else:
+        p = (x, y)
+        want = Cursors.Default
+        if self.drag:
+            want = Cursors.SizeAll
+        elif self.inside_box(x, y) and self.hit(x, y) is None and not self.tb.Contains(x, y):
+            if self.selected is not None and self.selected < len(self.shapes) \
+                    and annotate.handle_at(self.shapes[self.selected], p):
+                want = Cursors.Hand
+            elif not self.text_active and self.note_at(p) is not None:
+                want = Cursors.SizeAll
+            elif self.tool and self.tool != "move":
                 want = Cursors.IBeam if self.tool == "text" else Cursors.Cross
-        else:
-            want = Cursors.Default
         if self.form.Cursor != want:
             self.form.Cursor = want
 
-    def note_at(self, x, y):
-        """The number of the topmost note under the mouse, or None."""
-        for i in range(len(self.shapes) - 1, -1, -1):
-            s, bubble = self.shapes[i], None
-            if s["kind"] == "text":
-                g = self.form.CreateGraphics()
-                try:
-                    tw, th = self.painter.measure(g, s["text"])
-                finally:
-                    g.Dispose()
-                bubble = annotate.callout_layout(s["p0"], max(tw, 8.0), th, self.box)["rect"]
-            if annotate.hit_shape(s, (x, y), bubble):
-                return i
-        return None
+    # -- the list of notes, with Undo ----------------------------------------
+    def _snap(self):
+        return [dict(s) for s in self.shapes]
 
-    def remember(self):
-        self.history.append(list(self.shapes))
+    def _push_history(self, snapshot=None):
+        self.history.append(snapshot if snapshot is not None else self._snap())
+        del self.history[:-200]
+
+    def select(self, idx):
+        if idx == self.selected:
+            return
+        old, self.selected = self.selected, idx
+        for i in (old, idx):
+            if i is not None and i < len(self.shapes):
+                self._inv_shapes(self.shapes[i])
+        self.form.Invalidate(Rectangle(0, 0, self.form.Width, 80))        # the hint
+        self.form.Invalidate(self.tb_area())                              # the delete button
+
+    def delete_selected(self):
+        if self.selected is None or self.selected >= len(self.shapes):
+            return
+        self._push_history()
+        gone = self.shapes.pop(self.selected)
+        self.selected = None
+        self._inv_shapes(gone)
+        self.form.Invalidate(Rectangle(0, 0, self.form.Width, 80))
+        self.form.Invalidate(self.tb_area())
+
+    def nudge(self, dx, dy):
+        if self.selected is None or self.selected >= len(self.shapes):
+            return
+        old = self.shapes[self.selected]
+        new = annotate.move_shape(old, dx, dy, self.box)
+        if new["p0"] == old["p0"]:
+            return
+        self._push_history()
+        self.shapes[self.selected] = new
+        self._inv_shapes(old, new)
 
     def edit_mouse_down(self, e):
         if e.Button == MouseButtons.Right:
@@ -594,21 +710,39 @@ class AreaSelector:
             return
         if self.text_active:
             self.commit_text()                      # clicking away finishes the note
-        if not self.tool or not self.inside_box(e.X, e.Y):
+        if not self.inside_box(e.X, e.Y):
+            self.select(None)
             return
-        p = annotate.clamp_point((e.X, e.Y), self.box)
+        p = (e.X, e.Y)
+        # 1. a handle of the picked note: pull it
+        if self.selected is not None and self.selected < len(self.shapes):
+            name = annotate.handle_at(self.shapes[self.selected], p)
+            if name:
+                self.drag = {"mode": "handle", "idx": self.selected, "name": name, "start": p,
+                             "orig": dict(self.shapes[self.selected]), "moved": False}
+                return
+        # 2. a note: pick it, and move it if the mouse keeps going; double-click edits text
+        idx = self.note_at(p)
+        if idx is not None:
+            self.select(idx)
+            if e.Clicks >= 2 and self.shapes[idx]["kind"] == "text":
+                self.begin_edit_text(idx)
+                return
+            self.drag = {"mode": "move", "idx": idx, "start": p, "orig": dict(self.shapes[idx]), "moved": False}
+            return
+        # 3. empty space: draw with the chosen tool
+        self.select(None)
+        if not self.tool or self.tool == "move":
+            return
+        p = annotate.clamp_point(p, self.box)
         kind = self.tool
-        if kind == "move":
-            i = self.note_at(e.X, e.Y)
-            if i is not None:
-                self.moving = (i, self.shapes[i], (e.X, e.Y))
-        elif kind == "text":
+        if kind == "text":
             self.text = {"kind": "text", "color": self.color, "p0": p, "text": ""}
             self.text_active, self.caret_on = True, True
             self._inv_box()
         elif kind == "dot":
             s = {"kind": "dot", "color": self.color, "p0": p}
-            self.remember()
+            self._push_history()
             self.shapes.append(s)
             self._inv_shapes(s)
         else:
@@ -618,13 +752,8 @@ class AreaSelector:
         i = self.hit(e.X, e.Y)
         if i != self.hover:
             self.hover = i
-        if self.moving:
-            i, before, start = self.moving
-            if self.shapes[i] is before:
-                self.remember()                         # one Undo step for the whole drag
-            old = self.shapes[i]
-            self.shapes[i] = annotate.move_shape(before, e.X - start[0], e.Y - start[1], self.box)
-            self._inv_shapes(old, self.shapes[i])
+        if self.drag:
+            self.drag_to(e)
         elif self.drawing:
             old = dict(self.drawing)
             p = annotate.clamp_point((e.X, e.Y), self.box)
@@ -634,19 +763,42 @@ class AreaSelector:
             self._inv_shapes(old, self.drawing)
         self.edit_cursor(e.X, e.Y)
 
+    def drag_to(self, e):
+        d = self.drag
+        if d["idx"] >= len(self.shapes):
+            self.drag = None
+            return
+        orig = d["orig"]
+        if d["mode"] == "move":
+            dx, dy = e.X - d["start"][0], e.Y - d["start"][1]
+            if not d["moved"] and max(abs(dx), abs(dy)) < 3:
+                return                                  # a plain click only picks the note
+            new = annotate.move_shape(orig, dx, dy, self.box)
+        else:
+            new = annotate.resize_shape(orig, d["name"], (e.X, e.Y), self.box, self.shift_down())
+        if not d["moved"]:
+            self._push_history()                        # the state before the first change
+            d["moved"] = True
+        old = self.shapes[d["idx"]]
+        self.shapes[d["idx"]] = new
+        self._inv_shapes(old, new)
+
     def edit_mouse_up(self, e):
         if e.Button != MouseButtons.Left:
             return
-        self.moving = None
         if self.pressed is not None:
             i, self.pressed = self.pressed, None
             if self.hit(e.X, e.Y) == i:
                 self.activate(self.items[i])
             return
+        if self.drag:
+            self.drag = None
+            self.edit_cursor(e.X, e.Y)
+            return
         if self.drawing:
             d, self.drawing = self.drawing, None
             if annotate.long_enough(d["kind"], d["p0"], d["p1"]):
-                self.remember()
+                self._push_history()
                 self.shapes.append(d)
             self._inv_shapes(d)
 
@@ -654,6 +806,7 @@ class AreaSelector:
         kind, i = it["kind"], it["id"]
         if kind == "tool":
             self.commit_text()
+            self.select(None)
             self.tool = None if self.tool == i else i
             self.form.Invalidate(self.tb_area())
         elif kind == "color":
@@ -661,34 +814,74 @@ class AreaSelector:
             if self.text_active:
                 self.text["color"] = self.color
                 self._inv_box()
+            elif self.selected is not None and self.selected < len(self.shapes) \
+                    and tuple(self.shapes[self.selected]["color"]) != self.color:
+                old = self.shapes[self.selected]         # a picked note takes the new color
+                self._push_history()
+                self.shapes[self.selected] = dict(old, color=self.color)
+                self._inv_shapes(old)
             self.form.Invalidate(self.tb_area())
         elif i == "undo":
             self.undo()
+        elif i == "delete":
+            self.delete_selected()
         elif i == "cancel":
             self.cancel()
         elif i == "done":
             self.finish()
 
+    def begin_edit_text(self, idx):
+        """Double-click on a text note: type into it again. The note is taken out of the list
+        while it is typed, and put back by commit_text (or by Esc, unchanged)."""
+        s = self.shapes[idx]
+        self.edit_snapshot = self._snap()
+        self.edit_index, self.edit_orig = idx, dict(s)
+        del self.shapes[idx]
+        self.select(None)
+        self.text = dict(s)
+        self.text_active, self.caret_on = True, True
+        self.form.Invalidate(self.tb_area())
+        self.form.Invalidate(Rectangle(0, 0, self.form.Width, 80))
+        self._inv_shapes(s)
+        self._inv_box()
+
+    def _end_text(self):
+        self.text, self.text_active = None, False
+        self.edit_index = self.edit_orig = self.edit_snapshot = None
+        self.form.Invalidate(Rectangle(0, 0, self.form.Width, 80))
+        self._inv_box()
+
     def commit_text(self):
         if not self.text_active:
             return
         txt = self.text["text"].strip()
-        if txt:
-            s = dict(self.text, text=txt, p1=self.text["p0"])
-            self.remember()
-            self.shapes.append(s)
-        self.text, self.text_active = None, False
-        self._inv_box()
+        if self.edit_index is not None:
+            changed = txt != self.edit_orig.get("text") or tuple(self.text["color"]) != tuple(self.edit_orig["color"])
+            if changed:
+                self._push_history(self.edit_snapshot)
+            if txt:
+                self.shapes.insert(self.edit_index, dict(self.text, text=txt, p1=self.text["p0"]))
+            elif not changed:
+                self.shapes.insert(self.edit_index, self.edit_orig)
+            # an emptied note is removed (Undo brings it back)
+        elif txt:
+            self._push_history()
+            self.shapes.append(dict(self.text, text=txt, p1=self.text["p0"]))
+        self._end_text()
 
     def cancel_text(self):
-        self.text, self.text_active = None, False
-        self._inv_box()
+        if self.edit_index is not None:
+            self.shapes.insert(self.edit_index, self.edit_orig)       # leave the note as it was
+        self._end_text()
 
     def undo(self):
         if self.text_active:
             return
-        if self.history and not self.moving:
+        if self.history:
             self.shapes = self.history.pop()
+            self.selected = None
+            self.form.Invalidate(Rectangle(0, 0, self.form.Width, 80))
+            self.form.Invalidate(self.tb_area())
             self._inv_box()
 
     def finish(self):
@@ -746,12 +939,29 @@ class AreaSelector:
             e.Handled = True
             e.SuppressKeyPress = True
             return
+        has_sel = self.selected is not None and self.selected < len(self.shapes)
+        step = 10 if e.Shift else 1
         if k == Keys.Escape:
-            self.cancel()
+            if has_sel:
+                self.select(None)                   # first Esc lets go of the note
+            else:
+                self.cancel()
         elif k == Keys.Return:
             self.finish()
         elif k == Keys.Z and e.Control:
             self.undo()
+        elif k in (Keys.Delete, Keys.Back) and has_sel:
+            self.delete_selected()                  # Back too: a Mac keyboard's "delete" key
+        elif k == Keys.F2 and has_sel and self.shapes[self.selected]["kind"] == "text":
+            self.begin_edit_text(self.selected)
+        elif k == Keys.Left and has_sel:
+            self.nudge(-step, 0)
+        elif k == Keys.Right and has_sel:
+            self.nudge(step, 0)
+        elif k == Keys.Up and has_sel:
+            self.nudge(0, -step)
+        elif k == Keys.Down and has_sel:
+            self.nudge(0, step)
         else:
             return
         e.Handled = True

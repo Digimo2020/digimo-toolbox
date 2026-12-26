@@ -300,3 +300,83 @@ def copy_text(text):
         return None
     finally:
         u32.CloseClipboard()
+
+
+# --- delete (to the Recycle Bin only) ---------------------------------------
+
+def inside(path, folder):
+    """True when path is a file directly inside folder (no tricks with .. or links)."""
+    try:
+        full, base = os.path.realpath(path), os.path.realpath(folder)
+        return os.path.dirname(full) == base
+    except (OSError, ValueError):
+        return False
+
+
+def _trash_win(paths):
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _pack_ = 1 if ctypes.sizeof(ctypes.c_void_p) == 4 else 8
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+
+    FO_DELETE = 3
+    # allow undo = Recycle Bin; no question box; no error box; warn if it could not be recycled
+    flags = 0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000
+    names = "\0".join(os.path.abspath(p) for p in paths) + "\0"       # ctypes adds the last 0
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, names, None, flags, False, None, None)
+    code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if code != 0 or op.fAnyOperationsAborted:
+        raise OSError("Windows could not move it to the Recycle Bin (code %s)" % code)
+
+
+def _trash_mac(paths):
+    for path in paths:
+        script = 'tell application "Finder" to delete POSIX file "%s"' % path.replace("\\", "\\\\").replace('"', '\\"')
+        subprocess.run(["osascript", "-e", script], check=True, capture_output=True, timeout=20)
+
+
+def all_pictures(folder=None):
+    """Every capture picture (PNG) directly in the capture folder."""
+    folder = folder or default_folder()
+    try:
+        return [os.path.join(folder, n) for n in os.listdir(folder)
+                if n.lower().endswith(".png") and os.path.isfile(os.path.join(folder, n))]
+    except OSError:
+        return []
+
+
+def trash_many(paths, folder=None):
+    """Move pictures of the capture folder to the Recycle Bin / Trash in one go. Never a
+    permanent delete: if the bin cannot be used this raises and the files stay. Anything that
+    is not a PNG directly in the capture folder is refused (ValueError). Returns how many
+    were moved."""
+    folder = folder or default_folder()
+    paths = list(paths)
+    for p in paths:
+        if not p or not p.lower().endswith(".png") or not inside(p, folder):
+            raise ValueError("That is not a picture in the capture folder.")
+    paths = [p for p in paths if os.path.isfile(p)]
+    if not paths:
+        return 0
+    if sys.platform == "win32":
+        _trash_win(paths)
+    elif sys.platform == "darwin":
+        _trash_mac(paths)
+    else:
+        raise OSError("the Recycle Bin is not supported on this system yet")
+    left = [p for p in paths if os.path.exists(p)]
+    if left:
+        raise OSError("%d picture(s) are still there." % len(left))
+    return len(paths)
+
+
+def trash(path, folder=None):
+    """Move one picture of the capture folder to the Recycle Bin (see trash_many)."""
+    folder = folder or default_folder()
+    if path and path.lower().endswith(".png") and inside(path, folder) and not os.path.isfile(path):
+        raise ValueError("That picture is already gone.")
+    trash_many([path], folder)

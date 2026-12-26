@@ -782,3 +782,23 @@ body[data-mode="chat"] .panel, body[data-mode="chat"] .main { display: none; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .packet { display: none; }
 }
+
+/* ---------- Capture gallery: delete a picture (to the Recycle Bin) ---------- */
+.pic-wrap { position: relative; min-width: 0; display: flex; flex-direction: column; }
+.pic-wrap > .pic { width: 100%; }
+.pic-del { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--muted); display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity .15s, color .15s, background .15s; backdrop-filter: blur(4px); }
+.pic-del svg { width: 17px; height: 17px; }
+.pic-wrap:hover .pic-del, .pic-del:focus-visible { opacity: 1; }
+.pic-del:hover { color: var(--bad); background: var(--bad-soft); border-color: var(--bad); }
+@media (hover: none) { .pic-del { opacity: 1; } }
+.recent-head .clear-all { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.recent-head .clear-all svg { width: 16px; height: 16px; }
+.recent-head .clear-all:hover { color: var(--bad); }
+.recent-head { min-width: 0; }
+.recent-head .muted { margin-left: auto; min-width: 0; }
+.clear-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: -2px 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--bad); background: var(--bad-soft); font-size: 14px; font-weight: 600; }
+.clear-ask[hidden] { display: none; }
+.clear-btns { display: flex; gap: 8px; }
+.clear-ask button { min-height: 34px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.clear-ask .pic-yes { background: var(--bad); border-color: var(--bad); color: #fff; }
+.clear-ask button:disabled { opacity: .6; cursor: default; }
