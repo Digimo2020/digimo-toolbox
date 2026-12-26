@@ -97,6 +97,8 @@ window.BigMoveDemo = function () {
     color_pick: async () => { await new Promise((r) => setTimeout(r, 300)); const d = await window.__demoApi.color_describe("#EF476F"); d.copied = true; window.__demoRecent.unshift(d.hex); return d; },
     color_save: async (hex, on) => { window.__demoSaved = window.__demoSaved.filter((c) => c !== hex); if (on) window.__demoSaved.unshift(hex); return window.__demoSaved; },
     color_clear_recent: async () => (window.__demoRecent = []), color_copy_text: async () => null, set_color_copy: async (on) => on,
+    capture_delete: async (path) => { window.__demoShots = (window.__demoShots || []).filter((x) => x.path !== path); return { ok: true }; },
+    capture_clear_all: async () => { const n = (window.__demoShots || []).length; window.__demoShots = []; return { ok: true, count: n }; },
     capture_open_folder: async () => {}, capture_pick_folder: async () => null, open_file: async () => {},
     set_capture_clipboard: async (on) => on, set_startup: async (on) => on,
     status: async () => {

@@ -160,8 +160,12 @@ def already_running(title):
 
 
 class Tray:
-    """Double-click the icon: picture of the whole screen (saved and copied).
-    Right-click: menu with Full screen, Select area, the capture folder, open, quit."""
+    """One click on the icon: Select area (the picture is saved and copied).
+    Double-click: open the Digimo Toolbox window.
+    Right-click: menu with Select area, Full screen, the capture folder, open, quit.
+
+    The single click waits one double-click time before it starts, so the first click of a
+    double-click does not start a capture."""
 
     def __init__(self, window, icon_path, title="Digimo Toolbox", window_icon_path=None,
                  show_window=False, on_capture=None, on_folder=None, on_color=None):
@@ -178,6 +182,8 @@ class Tray:
         self.quitting = False
         self.was_visible = None
         self.watch = None
+        self.click_timer = None
+        self.last_double = 0.0
 
     def start(self):
         """Call once the window is shown. The icon is made on the window's own thread.
@@ -192,13 +198,17 @@ class Tray:
 
     def _create(self):
         from System.Drawing import Icon
-        from System.Windows.Forms import (ContextMenuStrip, NotifyIcon, SystemInformation,
+        from System.Windows.Forms import (ContextMenuStrip, NotifyIcon, SystemInformation, Timer,
                                           ToolStripMenuItem, ToolStripSeparator)
 
         ni = NotifyIcon()
         ni.Icon = Icon(self.icon_path, SystemInformation.SmallIconSize)   # 16, 20 or 24 px by display scale
-        ni.Text = self.title + " - double-click for a screen picture"
-        ni.DoubleClick += lambda s, e: self.capture("full")
+        ni.Text = self.title + " - click: select area, double-click: open"
+        ni.MouseClick += self._on_click
+        ni.MouseDoubleClick += self._on_double_click
+        self.click_timer = Timer()
+        self.click_timer.Interval = int(SystemInformation.DoubleClickTime) + 60
+        self.click_timer.Tick += self._click_due
         ni.BalloonTipClicked += lambda s, e: self._open_last()
 
         from System.Drawing import Font, FontStyle
@@ -208,20 +218,20 @@ class Tray:
             it = ToolStripMenuItem(text)
             it.Click += lambda s, e: action()
             if bold:
-                it.Font = Font(it.Font, FontStyle.Bold)    # the double-click action
+                it.Font = Font(it.Font, FontStyle.Bold)    # the one-click action
             menu.Items.Add(it)
             return it
 
         if self.on_capture:
-            item("Full screen  (double-click)", lambda: self.capture("full"), bold=True)
-            item("Select area", lambda: self.capture("area"))
+            item("Select area  (click)", lambda: self.capture("area"), bold=True)
+            item("Full screen", lambda: self.capture("full"))
             if self.on_color:
                 item("Pick a color", self.pick_color)
         if self.on_folder:
             item("Open capture folder", self.on_folder)
         if self.on_capture or self.on_folder:
             menu.Items.Add(ToolStripSeparator())
-        item("Open Digimo Toolbox", self.open_window)
+        item("Open Digimo Toolbox  (double-click)", self.open_window)
         menu.Items.Add(ToolStripSeparator())
         item("Quit", self.quit)
         ni.ContextMenuStrip = menu
@@ -232,7 +242,6 @@ class Tray:
 
         # Each time the window comes back, give Windows the Digimo icon again. Without this,
         # a window that started hidden (at sign-in) can show Python's icon on the taskbar.
-        from System.Windows.Forms import Timer
         self.watch = Timer()
         self.watch.Interval = 500
         self.watch.Tick += lambda s, e: self._check_shown()
@@ -243,6 +252,28 @@ class Tray:
             set_window_taskbar_icon(int(form.Handle.ToInt64()), self.window_icon_path)
         if self.show_window:
             self.open_window()
+
+    def _on_click(self, sender, e):
+        """A left click: wait a moment; if no second click comes, start Select area."""
+        import time
+        from System.Windows.Forms import MouseButtons
+        if e.Button != MouseButtons.Left or time.monotonic() - self.last_double < 0.8:
+            return
+        self.click_timer.Stop()
+        self.click_timer.Start()
+
+    def _click_due(self, sender, e):
+        self.click_timer.Stop()
+        self.capture("area")
+
+    def _on_double_click(self, sender, e):
+        import time
+        from System.Windows.Forms import MouseButtons
+        if e.Button != MouseButtons.Left:
+            return
+        self.click_timer.Stop()                 # it was a double-click: no capture
+        self.last_double = time.monotonic()
+        self.open_window()
 
     def _check_shown(self):
         import ctypes
@@ -290,7 +321,7 @@ class Tray:
         was_open = bool(self.window.native.Visible)
         threading.Thread(target=self.on_color, args=(was_open,), daemon=True).start()
 
-    def notify(self, title, text, path=None, error=False):
+    def notify(self, title, text, path=None, error=False, sound=False):
         """A small note from the tray icon. Clicking it opens the picture. Safe from any thread."""
         if self.icon is None:
             return
@@ -300,6 +331,12 @@ class Tray:
         def show():
             if self.icon is not None:
                 self.last_path = path
+                if sound:                   # a small click you can hear, in case Windows hides the note
+                    try:
+                        from System.Media import SystemSounds
+                        (SystemSounds.Hand if error else SystemSounds.Asterisk).Play()
+                    except Exception:
+                        pass
                 self.icon.ShowBalloonTip(3000, title, text, ToolTipIcon.Warning if error else ToolTipIcon.Info)
         try:
             self.window.native.BeginInvoke(Action(show))
@@ -326,11 +363,12 @@ class Tray:
 
     def remove(self):
         """Take the icon away, so no dead icon is left next to the clock."""
-        if self.watch is not None:
-            try:
-                self.watch.Stop()
-            except Exception:
-                pass
+        for t in (self.watch, self.click_timer):
+            if t is not None:
+                try:
+                    t.Stop()
+                except Exception:
+                    pass
         ni, self.icon = self.icon, None
         if ni is not None:
             try:
