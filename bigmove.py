@@ -23,6 +23,7 @@ import jobqueue
 import account
 import links
 import media
+import net
 import pdftool
 import pulse
 import lang
@@ -33,7 +34,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.2.1"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.2"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -58,6 +59,9 @@ class Api:
         self._pdf = None                     # the PDF that is open in the PDF tool
         self._cleaner = pulse.Cleaner()      # the search for temporary files and copies in Pulse
         self._pulse_links = {}
+        self._meter = net.Meter()            # how much internet this computer uses
+        self._programs = net.Programs()
+        self._net_test = net.Test(self._meter.add_test)
         self._stamps = {}                    # its signatures and logos: id -> Pillow picture
 
     def _dialog(self, kind):
@@ -894,6 +898,18 @@ class Api:
     def pulse_clean_twins(self, paths):
         return self._cleaner.clean_twins(paths)
 
+    def pulse_net(self):
+        return dict(self._meter.status(), connection=net.connection(), programs=self._programs.list(), test=self._net_test.status())
+
+    def pulse_net_test(self):
+        self._net_test.start()
+
+    def pulse_net_status(self):
+        return self._net_test.status()
+
+    def pulse_net_stop(self):
+        self._net_test.stop()
+
     def language(self, computer="en"):
         """The language to show: the one chosen, or the one of the computer the first time."""
         chosen = settings.load()["language"] or ("pt" if str(computer).lower().startswith("pt") else "en")
@@ -979,6 +995,8 @@ def selftest():
             assert store.priority >= 1, "no safe place for the sign-in: " + repr(store)
             assert os.path.isfile(account.certifi.where()), "missing the list for secure connections"
             assert pulse.drives() and pulse.computer()["groups"], "Pulse cannot read this computer"
+            assert net.psutil.net_io_counters(pernic=True), "Pulse cannot read the network counters"
+            net.Programs().list()
             assert lang.words()["Save"] == "Guardar", "the Portuguese list is not packed"
             import annotate                            # proves the note shapes, colors and Image tool are packed in
             assert annotate.norm_rect((9, 8), (2, 1)) == (2, 1, 9, 8)
@@ -1068,6 +1086,7 @@ def main():
         except OSError:
             pass
     api = Api()
+    api._meter.start()
     on_mac = sys.platform == "darwin"
     if on_mac:
         tray_mac.only_own_page_may_call()

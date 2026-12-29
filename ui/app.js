@@ -466,9 +466,8 @@
     lane.appendChild(p);
   }
 
-  // Speed chart (canvas)
-  function drawChart() {
-    const c = $("chart");
+  // Speed chart (canvas): the first line is filled, a second one is thin. "count" is how many points fit.
+  function paintChart(c, lines, peak, count, label) {
     if (!c || !c.clientWidth) return;
     const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
     c.width = w * dpr; c.height = h * dpr;
@@ -476,26 +475,28 @@
     g.scale(dpr, dpr);
     const css = getComputedStyle(root);
     const accent = css.getPropertyValue("--accent").trim(), line = css.getPropertyValue("--line").trim(), muted = css.getPropertyValue("--muted").trim();
-    const data = state.speeds, max = Math.max(1, state.peak) * 1.15;
+    const max = Math.max(1, peak) * 1.15;
     g.strokeStyle = line; g.lineWidth = 1; g.setLineDash([3, 4]);
     for (let i = 1; i <= 3; i++) { const y = Math.round(h * i / 4) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
     g.setLineDash([]);
-    if (data.length < 2) return;
-    const step = w / 159, x0 = w - (data.length - 1) * step;
+    if (lines[0].length < 2) return;
+    const step = w / (count - 1), x0 = w - (lines[0].length - 1) * step;
     const pt = (v, i) => [x0 + i * step, h - 4 - (v / max) * (h - 12)];
-    g.beginPath();
-    data.forEach((v, i) => { const [x, y] = pt(v, i); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    const trace = (data) => { g.beginPath(); data.forEach((v, i) => { const [x, y] = pt(v, i); i ? g.lineTo(x, y) : g.moveTo(x, y); }); };
+    trace(lines[0]);
     const grad = g.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, accent + "55"); grad.addColorStop(1, accent + "00");
     g.lineTo(w, h); g.lineTo(x0, h); g.closePath(); g.fillStyle = grad; g.fill();
-    g.beginPath();
-    data.forEach((v, i) => { const [x, y] = pt(v, i); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-    g.strokeStyle = accent; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
-    const [lx, ly] = pt(data[data.length - 1], data.length - 1);
+    g.lineJoin = "round";
+    if (lines[1]) { trace(lines[1]); g.strokeStyle = muted; g.lineWidth = 1.5; g.stroke(); }
+    trace(lines[0]);
+    g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+    const [lx, ly] = pt(lines[0][lines[0].length - 1], lines[0].length - 1);
     g.beginPath(); g.arc(lx - 1, ly, 4, 0, 7); g.fillStyle = accent; g.fill();
     g.fillStyle = muted; g.font = "11px " + css.getPropertyValue("--font");
-    g.fillText(bytes(max / 1.15) + "/s", 4, 14);
+    g.fillText(label(max / 1.15), 4, 14);
   }
+  function drawChart() { paintChart($("chart"), [state.speeds], state.peak, 160, (v) => bytes(v) + "/s"); }
   addEventListener("resize", drawChart);
 
   // ---------- done ----------
@@ -573,7 +574,7 @@
     { id: "stash", name: "Stash", what: "Details", icon: "#i-card", desc: "Your name, phone, address and more, ready to put in a PDF." },
     { id: "media", name: "Depot", what: "Media", icon: "#i-media", desc: "Your pictures, videos and sound in one place, on this computer." },
     { id: "links", name: "Hub", what: "Links", icon: "#i-link", desc: "Your documents and websites, sorted in folders, one click away." },
-    { id: "pulse", name: "Pulse", what: "Computer", icon: "#i-pulse", desc: "What is in this computer, how its drives are doing, and what can be cleaned up." },
+    { id: "pulse", name: "Pulse", what: "Computer", icon: "#i-pulse", desc: "What is in this computer, how its drives and internet are doing, and what can be cleaned up." },
   ];
   const MAX_TABS = 9;
 
@@ -2173,7 +2174,7 @@
   async function plShow() {
     if (!api || !api.pulse_computer) return;
     for (const b of $("plPart").children) { const on = b.dataset.p === pulse.part; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
-    for (const [p, id] of [["computer", "plComputer"], ["drives", "plDrives"], ["clean", "plClean"]]) $(id).hidden = p !== pulse.part;
+    for (const [p, id] of [["computer", "plComputer"], ["drives", "plDrives"], ["net", "plNet"], ["clean", "plClean"]]) $(id).hidden = p !== pulse.part;
     for (const el of document.querySelectorAll(".view-pulse [data-for]")) el.hidden = el.dataset.for !== pulse.part;
     if (pulse.part === "computer" && !pulse.computer) {
       plFill($("plComputer"), `<p class="empty">Reading…</p>`);
@@ -2184,6 +2185,7 @@
       $("plCopy").disabled = false;
     }
     if (pulse.part === "drives" && !pulse.drives) plDrives();
+    if (pulse.part === "net") ntLook();
     if (pulse.part === "clean") plPaint();
   }
   async function plDrives() {
@@ -2224,6 +2226,64 @@
     if (r.error) plNote(r.error, true); else pulse.speeds.set(d.path, r);
     plPaintDrives();
   });
+
+  // internet: looks every two seconds while it is on screen, faster while the speed test runs
+  const nt = { got: null, test: null, timer: null, fast: null };
+  const ntSeen = () => body.dataset.tool === "pulse" && body.dataset.mode !== "chat" && pulse.part === "net" && !document.hidden;
+  const mbps = (v) => { const m = v * 8 / 1e6; return (m < 10 ? m.toFixed(1) : Math.round(m)) + " Mbps"; };
+  async function ntLook() {
+    nt.timer = nt.timer || setInterval(() => { if (ntSeen()) ntLook(); }, 2000);
+    nt.got = await api.pulse_net();
+    nt.test = nt.got.test;
+    ntPaint();
+    if (nt.test.running) ntFollow();
+  }
+  function ntPaint() {
+    const g = nt.got, now = g.history[g.history.length - 1] || [0, 0], on = g.connection.online;
+    $("ntName").textContent = g.connection.name;
+    $("ntState").textContent = on ? "Online" : "Offline"; $("ntState").className = "pl-health " + (on ? "ok" : "bad");
+    $("ntDown").textContent = mbps(now[0]); $("ntUp").textContent = mbps(now[1]);
+    $("ntToday").textContent = bytes(g.today.down + g.today.up); $("ntMonth").textContent = bytes(g.month.down + g.month.up);
+    ntChart(); ntPaintTest();
+    const amounts = plMac, rows = g.programs.slice(0, 10);
+    plFill($("ntPrograms"), rows.map((p) => `<li><b translate="no">${esc(p.name)}</b>` + (amounts
+      ? `<span class="muted num" title="Now">${mbps(p.down_rate + p.up_rate)}</span><span class="num" title="Download and upload together">${bytes(p.down + p.up)}</span>`
+      : `<span class="num">${plural(p.links, "connection")}</span>`) + `</li>`).join(""));
+    $("ntWhy").textContent = !rows.length ? "No program has used the internet yet." : amounts ? "Counted since you opened this list." : "Windows does not tell how much each program uses.";
+  }
+  function ntChart() {
+    if (!nt.got) return;
+    const h = nt.got.history, down = h.map((x) => x[0]), up = h.map((x) => x[1]);
+    paintChart($("ntChart"), [down, up], Math.max(12500, ...down, ...up), 60, mbps);
+  }
+  addEventListener("resize", ntChart);
+  function ntPaintTest() {
+    const t = nt.test, all = nt.got.tests, last = t.running ? {} : all[0] || {};
+    for (const [step, id] of [["down", "ntTDown"], ["up", "ntTUp"]]) $(id).textContent = t.step === step ? mbps(t.rate) : last[step] ? mbps(last[step]) : "–";
+    $("ntTDelay").textContent = last.delay ? Math.round(last.delay) + " ms" : "–";
+    $("ntGo").textContent = t.running ? "Stop" : "Test";
+    const when = (x) => new Date(x.time * 1000).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
+    $("ntWhen").textContent = last.time ? when(last) : "";
+    plFill($("ntTests"), all.slice(t.running ? 0 : 1, 5).map((x) => `<li><span class="muted num" translate="no">${when(x)}</span>` +
+      `<span class="num"><span>Download</span> ${mbps(x.down)}</span><span class="num"><span>Upload</span> ${mbps(x.up)}</span></li>`).join(""));
+  }
+  function ntFollow() {
+    nt.fast = nt.fast || setInterval(async () => {
+      nt.test = await api.pulse_net_status();
+      if (nt.test.running) return ntPaintTest();
+      clearInterval(nt.fast); nt.fast = null;
+      if (nt.test.error && pulse.part === "net") plNote(nt.test.error, nt.test.error !== "Stopped");
+      ntLook();
+    }, 250);
+  }
+  $("ntGo").onclick = async () => {
+    if (nt.test && nt.test.running) return api.pulse_net_stop();
+    plNote("");
+    await api.pulse_net_test();
+    nt.test = await api.pulse_net_status();
+    if (nt.got) ntPaintTest();
+    ntFollow();
+  };
 
   // cleaning: search first, tick, then move to the Trash. Nothing is ticked by itself.
   const PL_JUNK = { Caches: "Copies that programs keep to be faster. They make them again.", Logs: "Reports of programs.", Temporary: "Leftovers of programs." };

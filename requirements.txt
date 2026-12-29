@@ -4,3 +4,4 @@ pypdf>=6
 pypdfium2>=5
 keyring>=25
 certifi
+psutil>=6

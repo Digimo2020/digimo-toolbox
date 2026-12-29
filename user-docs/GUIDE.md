@@ -2,7 +2,7 @@
 
 Digimo Toolbox is one small app with eight tools for everyday office work. It runs on Windows and on Mac. This guide says what each tool is for, who it helps and how to use it.
 
-Written for version 1.2.1. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
+Written for version 1.2.2. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
 
 ## The nine tools
 
@@ -16,7 +16,7 @@ Written for version 1.2.1. Made by **Kazi Fahim** at Digimo: [GitHub](https://gi
 | [**Stash**](#stash-keep-details-for-forms) | Keep details that you type in forms again and again | Anyone who fills in forms for several people or companies |
 | [**Depot**](#depot-keep-your-media-together) | Keep pictures, videos and sound in one place | Marketing, social media |
 | [**Hub**](#hub-open-your-important-links) | Keep links to documents and websites, sorted in folders | Everyone |
-| [**Pulse**](#pulse-check-your-computer) | See what is in your computer, check its drives, clean up old files | Anyone with a slow or full computer, and support |
+| [**Pulse**](#pulse-check-your-computer) | See what is in your computer, check its drives and internet, clean up old files | Anyone with a slow or full computer, and support |
 | [**Chat**](#chat-write-with-your-team) | The team chat of Digimo Mail, inside the app | The Digimo team |
 
 ## Install the app
@@ -152,7 +152,7 @@ New to Folio? Click **Sample** for a practice form.
 
 ## Pulse: check your computer
 
-Pulse has three parts. Nothing it reads leaves your computer.
+Pulse has four parts. Nothing it reads leaves your computer.
 
 **Computer** lists the model, system, processor, memory, graphics card and screens. On Windows it also lists the mainboard, chipset, BIOS and main drivers, and any device that reports a problem.
 
@@ -169,6 +169,24 @@ Pulse has three parts. Nothing it reads leaves your computer.
 | **Unknown** | The drive does not tell. This is common for drives in a USB box |
 
 Click **Speed** to measure how fast a drive writes and reads. It takes about 6 seconds and needs 2 GB of free space. The app removes its test file.
+
+**Internet** (from version 1.2.2) shows how your internet is doing:
+
+- At the top: the speed your computer uses now, a graph of the last two minutes, and the amount used today and in 30 days. A low number here is normal. It only means that little is being downloaded.
+- **Test** measures how fast your internet can go. It takes about 12 seconds. Compare the result with what your provider promises. The last tests stay in the list.
+- **Programs** shows who uses the internet. On a Mac you see how much each program used since you opened the list. Windows does not tell that, so there you see how many connections each program has open.
+
+| Word | What it means |
+|---|---|
+| **Download** | Data coming to you: web pages, videos, files |
+| **Upload** | Data you send: attachments, backups, your picture in a video call |
+| **Delay** | How long a signal needs to go there and back. Lower is better for calls |
+| **Mbps** | The unit internet providers use for speed. 8 Mbps moves 1 MB each second |
+
+- One test uses up to 600 MB on a fast line. Be careful with it on a phone connection.
+- The test sends empty data to Cloudflare, a large internet company. None of your files are sent.
+- The amounts count only while Digimo Toolbox is running. Copying to a drive in your own network counts too.
+- For a fair result, stop big downloads first and use a cable if you can.
 
 **Clean** finds files you may not need:
 
