@@ -573,7 +573,7 @@
     { id: "pdf", name: "Folio", what: "PDF", icon: "#i-pdf", desc: "Make a PDF smaller, remove or separate pages, write, highlight, fill in forms, sign." },
     { id: "stash", name: "Stash", what: "Details", icon: "#i-card", desc: "Your name, phone, address and more, ready to put in a PDF." },
     { id: "media", name: "Depot", what: "Media", icon: "#i-media", desc: "Your pictures, videos and sound in one place, on this computer." },
-    { id: "links", name: "Hub", what: "Links", icon: "#i-link", desc: "Your documents and websites, sorted in folders, one click away." },
+    { id: "links", name: "Hub", what: "Links", icon: "#i-link", desc: "Your documents and websites as cards or a list, one click away." },
     { id: "pulse", name: "Pulse", what: "Computer", icon: "#i-pulse", desc: "What is in this computer, how its drives and internet are doing, and what can be cleaned up." },
   ];
   const MAX_TABS = 9;
@@ -755,30 +755,59 @@
   });
 
   // ---------- Saved links ----------
-  const lk = { links: [], folder: null, editing: null, ok: false };      // folder null = all, "" = without a folder
+  // show: which links are on screen ("all", "fav", "folder" or "tag", and its name). reading: pages being read now.
+  const lk = { links: [], show: ["all"], editing: null, ok: false, cards: localStorage.getItem("bm-links-view") !== "list", pics: {}, reading: new Set() };
   function lkNote(text, bad, undo) {
     const n = $("linkNote");
     n.textContent = text || ""; n.hidden = !text; n.classList.toggle("bad", !!bad);
     if (undo) { const b = document.createElement("button"); b.className = "link-btn"; b.textContent = "Undo"; b.onclick = undo; n.append(" ", b); }
   }
   const lkHost = (url) => url.replace(/^(https?:\/\/|mailto:)(www\.)?/i, "").replace(/\/$/, "");
-  function lkPaint() {
-    const folders = [...new Set(lk.links.map((l) => l.folder))].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
-    if (lk.folder !== null && !folders.includes(lk.folder)) lk.folder = null;
-    const named = folders.filter(Boolean);
-    $("linkFolders").innerHTML = !named.length ? "" : [null, ...folders].map((f) =>
-      `<button class="pill" ${f ? 'translate="no"' : ""} aria-pressed="${f === lk.folder}" ${f === null ? "" : `data-f="${esc(f)}"`}>${f === null ? "All" : esc(f || "Other")}</button>`).join("");
-    $("linkFolderList").innerHTML = named.map((f) => `<option value="${esc(f)}"></option>`).join("");
+  const lkSite = (l) => l.site || lkHost(l.url).split(/[/?#]/)[0];
+  const lkIn = (l, [kind, v]) => kind === "fav" ? l.fav : kind === "folder" ? l.folder === v : kind === "tag" ? l.tags.includes(v) : true;
+  function lkShown() {                             // favorites first, then the user's own order
     const words = $("linkFind").value.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = lk.links.map((l, i) => ({ ...l, i }))
-      .filter((l) => (lk.folder === null || l.folder === lk.folder) && words.every((w) => `${l.name} ${l.url} ${l.folder}`.toLowerCase().includes(w)))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    $("linkList").innerHTML = list.map((l) =>
-      `<li data-i="${l.i}"><button class="link-go" data-do="open" title="Open ${esc(l.url)}"><svg><use href="#i-link"/></svg><b translate="no">${esc(l.name)}</b>` +
-      `<span class="muted">${esc(lkHost(l.url))}</span>${lk.folder === null && l.folder ? `<span class="tag" translate="no">${esc(l.folder)}</span>` : ""}</button>` +
-      [["copy", "Copy", "i-copy"], ["edit", "Edit", "i-edit"], ["delete", "Delete", "i-trash"]].map(([d, t, ico]) =>
-        `<button class="icon-btn" data-do="${d}" title="${t}" aria-label="${t} ${esc(l.name)}"><svg><use href="#${ico}"/></svg></button>`).join("") + `</li>`).join("")
-      || `<li class="empty">${lk.links.length ? "Nothing found." : "Click Add to save your first link."}</li>`;
+    return lk.links.map((l, i) => ({ ...l, i }))
+      .filter((l) => lkIn(l, lk.show) && words.every((w) => `${l.name} ${l.url} ${l.folder} ${l.site} ${l.about} ${l.tags.map((t) => "#" + t).join(" ")}`.toLowerCase().includes(w)))
+      .sort((a, b) => b.fav - a.fav || a.i - b.i);
+  }
+  function lkPaint() {
+    if (!lk.links.some((l) => lkIn(l, lk.show))) lk.show = ["all"];
+    const abc = (list) => [...new Set(list)].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+    const folders = abc(lk.links.map((l) => l.folder)), named = folders.filter(Boolean);
+    const pills = [["all", "", "All"], ...(lk.links.some((l) => l.fav) ? [["fav", "", "Favorites"]] : []),
+      ...(named.length ? folders.map((f) => ["folder", f, f || "Other"]) : []), ...abc(lk.links.flatMap((l) => l.tags)).map((t) => ["tag", t, "#" + t])];
+    $("linkFolders").innerHTML = pills.length < 2 ? "" : pills.map(([k, v, text]) =>
+      `<button class="pill" ${v ? 'translate="no"' : ""} aria-pressed="${k === lk.show[0] && v === (lk.show[1] || "")}" data-k="${k}" data-v="${esc(v)}">${esc(text)}</button>`).join("");
+    $("linkFolderList").innerHTML = named.map((f) => `<option value="${esc(f)}"></option>`).join("");
+    for (const b of $("linkView").children) { const on = (b.dataset.v === "cards") === lk.cards; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    const list = lkShown(), ul = $("linkList");
+    ul.className = lk.cards && list.length ? "link-cards" : "card link-list";
+    ul.innerHTML = list.map((l, n) => {
+      const act = (d, t, ico, off, cls) => `<button class="icon-btn ${cls || ""}" data-do="${d}" title="${t}" aria-label="${t} ${esc(l.name)}"${off ? " disabled" : ""}><svg><use href="#${ico}"/></svg></button>`;
+      const beside = (m) => list[m] && list[m].fav === l.fav;
+      const wait = lk.reading.has(l.url);
+      const face = `<span class="link-face"${l.icon ? ` data-pic="${l.icon}"` : ""} aria-hidden="true" translate="no">${esc((lkSite(l)[0] || "?").toUpperCase())}</span>`;
+      const about = wait ? `<span class="link-about">Reading the page…</span>` : l.about ? `<span class="link-about" translate="no">${esc(l.about)}</span>` : "";
+      return `<li data-i="${l.i}"${wait ? ' class="wait"' : ""}><button class="link-go" data-do="open" title="Open ${esc(l.url)}">` +
+        (lk.cards ? `<span class="link-pic"${l.pic ? ` data-pic="${l.pic}"` : ""}>${l.pic ? "" : face}</span>` : face) +
+        `<span class="link-text"><b translate="no">${esc(l.name)}</b>${about}<span class="link-site"><span translate="no">${esc(lkSite(l))}</span>` +
+        `${l.folder && lk.show[0] !== "folder" ? `<span class="tag" translate="no">${esc(l.folder)}</span>` : ""}${l.tags.map((t) => `<span class="tag" translate="no">#${esc(t)}</span>`).join("")}</span></span></button>` +
+        `<span class="link-acts">${act("fav", l.fav ? "Remove from favorites" : "Add to favorites", "i-star", false, l.fav ? "on" : "")}${act("up", "Move up", "i-chevron", !beside(n - 1), "up")}${act("down", "Move down", "i-chevron", !beside(n + 1))}` +
+        `${act("copy", "Copy", "i-copy")}${act("edit", "Edit", "i-edit")}${act("delete", "Delete", "i-trash")}</span></li>`;
+    }).join("") || `<li class="empty">${lk.links.length ? "Nothing found." : "Double-click here to add your first link, or paste one."}</li>`;
+    lkPictures();
+  }
+  async function lkPictures() {                    // the pictures come after the list, a few at a time
+    const put = () => document.querySelectorAll("#linkList [data-pic]").forEach((el) => {
+      const src = lk.pics[el.dataset.pic];
+      if (!src) return;
+      const im = new Image(); im.alt = ""; im.src = src; el.replaceChildren(im); el.classList.add("has"); el.removeAttribute("data-pic");
+    });
+    put();
+    const need = [...new Set([...document.querySelectorAll("#linkList [data-pic]")].map((el) => el.dataset.pic))].filter((n) => !(n in lk.pics));
+    for (const n of need) lk.pics[n] = "";         // asked for once
+    for (let i = 0; i < need.length; i += 20) { Object.assign(lk.pics, await api.link_pictures(need.slice(i, i + 20))); put(); }
   }
   async function lkLoad() {
     if (!api || !api.links_load) { lkPaint(); return; }
@@ -796,48 +825,92 @@
     lkPaint();
     return true;
   }
+  async function lkLook(url, fresh) {              // read the page of a link; the rest stays usable
+    lk.reading.add(url); lkPaint();
+    const r = await api.link_look(url, fresh);
+    lk.reading.delete(url);
+    if (r.error) lkNote(r.error, true);
+    else { lk.links = r.links; if (!r.found) lkNote("The link is saved. Its page gave no details."); }
+    lkPaint();
+  }
+  async function lkNew(text) {
+    if (!lk.ok) return false;
+    const r = await api.link_add(text, lk.show[0] === "folder" ? lk.show[1] : "");
+    if (r.error) { lkNote(r.error, true); return false; }
+    lk.links = r.links;
+    const l = lk.links.find((x) => x.url === r.url);
+    if (!lkIn(l, lk.show)) lk.show = ["all"];
+    $("linkFind").value = "";
+    lkNote(`Saved “${l.name}”.`);
+    if (/^mailto:/i.test(r.url)) lkPaint(); else lkLook(r.url, true);
+    return true;
+  }
   function lkForm(i) {                             // i: the link to change, or null for a new one
-    const l = i === null ? { url: "", name: "", folder: lk.folder || "" } : lk.links[i];
+    if (!lk.ok) return;
+    const l = i === null ? { url: "", name: "", folder: "", tags: [] } : lk.links[i];
     lk.editing = i;
-    $("linkUrl").value = l.url; $("linkName").value = l.name; $("linkFolder").value = l.folder;
+    $("linkUrl").value = l.url; $("linkName").value = l.name; $("linkFolder").value = l.folder; $("linkTags").value = l.tags.join(", ");
+    $("linkMore").hidden = $("linkRead").hidden = i === null;
     $("linkForm").hidden = false;
     lkNote("");
-    $("linkUrl").focus();
+    $("linkForm").scrollIntoView({ block: "nearest" });
+    $(i === null ? "linkUrl" : "linkName").focus();
   }
   const lkClose = () => { $("linkForm").hidden = true; $("linkAdd").focus(); };
   $("linkAdd").onclick = () => lkForm(null);
   $("linkCancel").onclick = lkClose;
+  $("linkRead").onclick = () => { const url = lk.links[lk.editing].url; lkClose(); lkLook(url, false); };
   $("linkForm").addEventListener("keydown", (e) => { if (e.key === "Escape") lkClose(); });
   $("linkForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const url = $("linkUrl").value.trim(), folder = $("linkFolder").value.trim();
-    const row = { url, name: $("linkName").value.trim() || lkHost(url), folder };
-    const rows = lk.links.slice();
-    if (lk.editing === null) rows.push(row); else rows[lk.editing] = row;
-    if (!await lkSave(rows)) { $("linkUrl").focus(); return; }
+    const url = $("linkUrl").value.trim();
+    if (lk.editing === null) { if (await lkNew(url)) lkClose(); else $("linkUrl").focus(); return; }
+    const old = lk.links[lk.editing], moved = url !== old.url;
+    const row = { ...old, url, name: $("linkName").value.trim() || lkHost(url), folder: $("linkFolder").value.trim(), tags: $("linkTags").value.split(",") };
+    if (moved) Object.assign(row, { about: "", site: "", pic: "", icon: "" });       // those belong to the old page
+    const at = lk.editing;
+    if (!await lkSave(lk.links.map((l, n) => n === at ? row : l))) { $("linkUrl").focus(); return; }
+    if (!lkIn(lk.links[at], lk.show)) lk.show = ["all"];
     lkNote(`Saved “${row.name}”.`);
-    if (lk.folder !== null && lk.folder !== folder) lk.folder = folder;      // show where it went
-    $("linkFind").value = "";
     lkPaint(); lkClose();
+    if (moved) lkLook(lk.links[at].url, false);
   });
   $("linkFind").addEventListener("input", lkPaint);
+  $("linkView").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) { lk.cards = b.dataset.v === "cards"; localStorage.setItem("bm-links-view", b.dataset.v); lkPaint(); }
+  });
   $("linkFolders").addEventListener("click", (e) => {
     const b = e.target.closest(".pill");
-    if (b) { lk.folder = "f" in b.dataset ? b.dataset.f : null; lkPaint(); }
+    if (b) { lk.show = [b.dataset.k, b.dataset.v]; lkPaint(); }
+  });
+  document.querySelector(".view-links").addEventListener("dblclick", (e) => {
+    if (!e.target.closest("button, input, form, .link-list li:not(.empty), .link-cards li, .foot")) lkForm(null);
+  });
+  document.addEventListener("paste", (e) => {      // a link pasted anywhere in Hub is added
+    if (body.dataset.tool !== "links" || !$("linkFind").offsetParent || e.target.closest("input, textarea, [contenteditable]")) return;
+    const text = (e.clipboardData.getData("text/plain") || "").trim();
+    if (text) { e.preventDefault(); lkNew(text); }
   });
   $("linkList").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-do]");
     if (!b) return;
-    const i = +b.closest("li").dataset.i, l = lk.links[i];
-    if (b.dataset.do === "open") { const bad = await api.link_open(l.url); if (bad) lkNote(bad, true); }
-    if (b.dataset.do === "copy") { const bad = await api.copy_text(l.url); lkNote(bad ? "Not copied: " + bad : "Copied.", !!bad); }
-    if (b.dataset.do === "edit") lkForm(i);
-    if (b.dataset.do === "delete") {
-      $("linkForm").hidden = true;                 // the numbers of the links change
-      if (await lkSave(lk.links.filter((_, n) => n !== i))) {
-        lkNote(`Deleted “${l.name}”.`, false, async () => { if (await lkSave([...lk.links, l])) lkNote(""); });
-      }
+    const i = +b.closest("li").dataset.i, l = lk.links[i], what = b.dataset.do;
+    if (what === "open") { const bad = await api.link_open(l.url); if (bad) lkNote(bad, true); }
+    if (what === "copy") { const bad = await api.copy_text(l.url); lkNote(bad ? "Not copied: " + bad : "Copied.", !!bad); }
+    if (what === "edit") lkForm(i);
+    if (["fav", "up", "down", "delete"].includes(what)) $("linkForm").hidden = true;     // the numbers of the links change
+    const again = (n) => { const li = $("linkList").querySelector(`[data-i="${n}"]`); if (li) { li.scrollIntoView({ block: "nearest" }); const x = li.querySelector(`[data-do="${what}"]`); (x.disabled ? li.querySelector(".link-go") : x).focus(); } };
+    if (what === "fav" && await lkSave(lk.links.map((x, n) => n === i ? { ...x, fav: !x.fav } : x))) again(i);
+    if (what === "up" || what === "down") {
+      const list = lkShown(), other = list[list.findIndex((x) => x.i === i) + (what === "up" ? -1 : 1)];
+      if (!other) return;
+      const rows = lk.links.slice();
+      [rows[i], rows[other.i]] = [rows[other.i], rows[i]];
+      if (await lkSave(rows)) again(other.i);
     }
+    if (what === "delete" && await lkSave(lk.links.filter((_, n) => n !== i)))
+      lkNote(`Deleted “${l.name}”.`, false, async () => { const rows = lk.links.slice(); rows.splice(i, 0, l); if (await lkSave(rows)) lkNote(""); });
   });
 
   // ---------- Color picker tool ----------

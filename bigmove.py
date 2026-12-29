@@ -34,7 +34,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.2.2"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.3"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -764,6 +764,25 @@ class Api:
             return {"error": str(e)}
         except OSError as e:
             return {"error": "Could not save: %s" % e}
+
+    def link_add(self, text, folder=""):
+        """Save a new link; link_look() then fills in what its page says."""
+        try:
+            rows, new = links.add(text, folder)
+            return {"links": rows, "url": new["url"]}
+        except ValueError as e:
+            return {"error": str(e)}
+        except OSError as e:
+            return {"error": "Could not save: %s" % e}
+
+    def link_look(self, url, new=False):
+        try:
+            return {"found": links.look(url, bool(new)), "links": links.load()}
+        except (OSError, ValueError) as e:
+            return {"error": "Could not save: %s" % e}
+
+    def link_pictures(self, names):
+        return links.pictures(names)
 
     def link_open(self, url):
         """Open a link in the browser. Returns None or an error."""

@@ -52,7 +52,8 @@ class LangTest(unittest.TestCase):
         self.assertEqual(self.missing(p.found), [])
 
     def test_every_error_message_has_portuguese(self):
-        inner = ("clone not allowed", "not a list of links", "no profiles", "not a list of profiles")   # never shown
+        inner = ("clone not allowed", "not a list of links", "no profiles", "not a list of profiles",
+                 "not a web page", "not on the open internet")   # never shown
         texts = set()
         for file in glob.glob(os.path.join(ROOT, "[a-z]*.py")):
             with open(file, encoding="utf-8") as f:

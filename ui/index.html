@@ -503,13 +503,14 @@
     <!-- Saved links -->
     <section class="view view-links" aria-labelledby="linksTitle">
      <h1 id="linksTitle" class="sr-only">Hub</h1>
-     <div class="stash-bar"><div class="pills" id="linkFolders" role="group" aria-label="Folders"></div><input type="search" id="linkFind" placeholder="Search" aria-label="Search your links" autocomplete="off" spellcheck="false"></div>
+     <div class="stash-bar link-bar"><div class="seg" id="linkView" role="group" aria-label="Show"><button data-v="cards" aria-pressed="true">Cards</button><button data-v="list" aria-pressed="false">List</button></div><input type="search" id="linkFind" placeholder="Search" aria-label="Search your links" autocomplete="off" spellcheck="false"><div class="pills" id="linkFolders" role="group" aria-label="Folders and tags"></div></div>
      <p class="cap-note" id="linkNote" role="status" hidden></p>
      <form class="card link-form" id="linkForm" hidden novalidate>
-      <label>Link<input id="linkUrl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://"></label>
-      <label>Name<input id="linkName" autocomplete="off"></label>
+      <label class="wide">Link<input id="linkUrl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://"></label>
+      <div class="link-more" id="linkMore"><label>Name<input id="linkName" autocomplete="off"></label>
       <label>Folder<input id="linkFolder" list="linkFolderList" autocomplete="off"></label><datalist id="linkFolderList"></datalist>
-      <div class="link-form-foot"><button type="button" class="btn" id="linkCancel">Cancel</button><button type="submit" class="btn" id="linkSave">Save</button></div>
+      <label>Tags<input id="linkTags" autocomplete="off" placeholder="work, ads"></label></div>
+      <div class="link-form-foot"><button type="button" class="btn" id="linkRead" title="Read the title, text and picture of the page again">Refresh</button><button type="button" class="btn" id="linkCancel">Cancel</button><button type="submit" class="btn" id="linkSave">Save</button></div>
      </form>
      <ul class="card link-list" id="linkList"></ul>
      <div class="foot"><span class="stash-safe">Kept on this computer only.</span><button class="primary" id="linkAdd"><svg><use href="#i-plus"/></svg>Add</button></div>

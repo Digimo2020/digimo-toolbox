@@ -5,6 +5,11 @@ window.BigMoveDemo = function () {
   const names = ["DCIM/IMG_4021.MOV", "DCIM/IMG_4022.HEIC", "Projects/site/render_final.exr", "Projects/site/model.blend",
     "Music/Album/01 Opening.flac", "Backups/2026-11.sparsebundle/band.3f", "Video/raw/clip_0042.mp4", "Docs/Contract.pdf"];
   let job = null, nextId = 1, waiting = [], finished = [];
+  let demoLinks = [["Brand guide 2027", "https://docs.google.com/document/d/1", "Documents", ["brand"], true, "Logo, colours and texts for every campaign.", "Google Docs", "steelblue"],
+    ["Digimo Academy", "https://digimo.pt", "", [], true, "Courses and training from Digimo Academy.", "Digimo Academy", "seagreen"],
+    ["How to export a film for the web, step by step, with all the settings", "https://www.youtube.com/watch?v=1", "Videos", ["work", "training"], false, "A long text about the film that does not fit on two lines of the card, so the end is cut off with three dots.", "YouTube", "indianred"],
+    ["Accounts", "https://drive.google.com/x", "Documents", [], false, "", "", ""], ["github.com/python/cpython", "https://github.com/python/cpython", "Code", [], false, "", "", ""]]
+    .map(([name, url, folder, tags, fav, about, site, pic]) => ({ name, url, folder, tags, fav, about, site, pic, icon: "" }));
   const mkJob = (mode, meta) => ({ id: nextId++, meta, t0: Date.now(), done: 0, files: 0, total: (meta.bytes || 48.6 * GB), n: meta.files || 1284, recent: [], mode, cancel: false, cur: 0, curSize: 1, curDone: 0, state: "running", last: Date.now(), speed: 0 });
   const ended = (j) => ["done", "cancelled", "failed"].includes(j.state);
   const drive = (name, total, free) => ({ name, total, free, used: total - free, path: "/" });
@@ -75,6 +80,11 @@ window.BigMoveDemo = function () {
     pdf_sample: async () => ({ ...demoPdf(), name: "Sample form.pdf", sample: true }),
     pdf_restore: async () => null,
     copy_text: async () => null,
+    links_load: async () => ({ links: demoLinks }), links_save: async (rows) => ({ links: demoLinks = rows.map((r) => ({ ...r, tags: r.tags.map((t) => t.trim()).filter(Boolean) })) }), link_open: async () => null,
+    link_add: async (text, folder) => { const url = /:/.test(text) ? text : "https://" + text; if (!/\./.test(url)) return { error: "That is not a complete link. Copy it from the address bar of your browser." };
+      demoLinks = [{ url, name: url.replace(/^https?:\/\//, ""), folder: folder || "", tags: [], fav: false, about: "", site: "", pic: "", icon: "" }, ...demoLinks]; return { links: demoLinks, url }; },
+    link_look: async (url) => { await new Promise((r) => setTimeout(r, 1500)); demoLinks = demoLinks.map((l) => l.url === url ? { ...l, name: "A new page with a title", about: "What the page says about itself.", pic: "teal" } : l); return { found: true, links: demoLinks }; },
+    link_pictures: async (names) => Object.fromEntries(names.map((n) => [n, "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="382" height="200"><rect width="382" height="200" fill="${n}"/><circle cx="191" cy="100" r="60" fill="white" opacity=".5"/></svg>`)])),
     batch_pick: async (sub) => demoFolder(sub),
     batch_folder: async (path, sub) => demoFolder(sub),
     batch_start: async (folder, o) => {
