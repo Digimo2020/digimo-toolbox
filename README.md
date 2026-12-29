@@ -18,12 +18,12 @@
 | **Stash** | Keep your name, phone, address and other details, ready to put in a PDF | Filling in forms for several people or companies |
 | **Depot** (version 1.1.10) | Keep pictures, videos and sound in one place | Marketing, social media, anyone with files in many folders |
 | **Hub** (version 1.1.10) | Keep links to documents and websites, sorted in folders | Everyone, for example accounts and marketing |
-| **Pulse** (version 1.2.1) | See what is in the computer, check the drives, clean up old files | Anyone with a slow or full computer, and support |
+| **Pulse** (version 1.2.1) | See what is in the computer, check the drives and the internet (version 1.2.2), clean up old files | Anyone with a slow or full computer, or slow internet, and support |
 | **Chat** (version 1.1.11) | The team chat of Digimo Mail, inside the app | The Digimo team |
 
 **New here? Read the [team guide](user-docs/GUIDE.md).** It explains every tool step by step.
 
-There are no accounts, and the app does not send anything over the internet. Your files and details stay on your computer.
+The tools need no account. Your files and details stay on your computer. Only two things use the internet: the team chat, when you sign in, and the internet speed test in Pulse, when you click **Test**.
 
 ![Digimo Toolbox copying a folder to another drive](docs/transfer-dark.png)
 
@@ -99,6 +99,7 @@ Each tool has its own tab. Since version 1.1.6 they have short names. The **apps
 
 - **Hub (version 1.1.10).** Your links, one click from opening in the browser: Google documents, websites, e-mail addresses. **Add** asks for the link, a name and a folder; type a new folder name to make a folder. The folders are the buttons at the top, and **Search** looks in names, links and folders. A deleted link can be brought back with **Undo** while its message shows. The links stay on this computer. Only web and e-mail links are accepted, so a click can never start a program.
 - **Chat (version 1.1.11).** The bar at the bottom switches between **Tools** and **Chat**. Chat is the same team chat as in Digimo Mail. **Sign in with Digimo Mail** opens your browser: sign in there, compare the short code and click **Connect**. The app never sees your password, and it can open the chat only, not your e-mail or files. It keeps its sign-in in the Mac Keychain or the Windows Credential Manager. An administrator first switches on "Digimo Toolbox" for each person. Calls, voice messages and company files stay in Digimo Mail itself. All other tools work without signing in.
+- **Pulse, Internet (version 1.2.2).** The speed of your internet now, with a graph of the last two minutes, how much was used today and in 30 days, and the programs that use it. **Test** measures download, upload and delay in about 12 seconds and keeps the last results. The test moves empty data to and from Cloudflare, a large internet company, which sees your internet address as any website does. On a fast line one test uses up to 600 MB. On a Mac the list shows how much each program uses; Windows only tells how many connections each program has open. The amounts are counted while the app is running and include traffic inside your own network, such as copying to a network drive.
 - **Two languages (version 1.2.0).** The flags at the bottom right switch between European Portuguese and English at once: the window, the tray or menu bar menu, messages and the screen notes. Nothing that is open is closed. The first time, the app follows the language of the computer. The names of the tools and your own files, links and details are not translated.
 
 **The Digimo icon** sits in the tray on Windows and in the menu bar on a Mac. Its menu has **Full screen**, **Select area**, **Pick color**, **Capture folder**, all the apps, links to the maker's GitHub and LinkedIn (version 1.1.10), **Digimo Toolbox** and **Quit**; on a Mac also **Last picture**. Closing the window hides it and the app keeps running.
@@ -140,7 +141,7 @@ Digimo Toolbox picks the fastest method for the drives involved. These are measu
 
 Every change is tested automatically on **Windows and Mac** by GitHub ([see the runs](https://github.com/Digimo2020/digimo-toolbox/actions)):
 
-1. 216 tests of all nine tools. The copy and move tests cover identical copies with the system copier and with the plain loop, file dates, keep both / replace / skip, instant same-drive move, move to another drive, originals kept after a failure, clean cancel (also in the middle of a big file), full drive, bad destinations.
+1. 238 tests of all nine tools. The copy and move tests cover identical copies with the system copier and with the plain loop, file dates, keep both / replace / skip, instant same-drive move, move to another drive, originals kept after a failure, clean cancel (also in the middle of a big file), full drive, bad destinations.
 2. `Digimo Toolbox.exe` and `Digimo Toolbox.app` are built.
 3. Each built app is started with `--selftest`, which makes it copy and move real files and compare them.
 
