@@ -2,7 +2,7 @@
 
 Digimo Toolbox is one small app with eight tools for everyday office work. It runs on Windows and on Mac. This guide says what each tool is for, who it helps and how to use it.
 
-Written for version 1.2.1. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
+Written for version 1.2.5. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
 
 ## The nine tools
 
@@ -16,7 +16,7 @@ Written for version 1.2.1. Made by **Kazi Fahim** at Digimo: [GitHub](https://gi
 | [**Stash**](#stash-keep-details-for-forms) | Keep details that you type in forms again and again | Anyone who fills in forms for several people or companies |
 | [**Depot**](#depot-keep-your-media-together) | Keep pictures, videos and sound in one place | Marketing, social media |
 | [**Hub**](#hub-open-your-important-links) | Keep links to documents and websites, sorted in folders | Everyone |
-| [**Pulse**](#pulse-check-your-computer) | See what is in your computer, check its drives, clean up old files | Anyone with a slow or full computer, and support |
+| [**Pulse**](#pulse-check-your-computer) | See what is in your computer, check its drives and internet, clean up old files | Anyone with a slow or full computer, and support |
 | [**Chat**](#chat-write-with-your-team) | The team chat of Digimo Mail, inside the app | The Digimo team |
 
 ## Install the app
@@ -141,18 +141,31 @@ New to Folio? Click **Sample** for a practice form.
 
 ## Hub: open your important links
 
-1. Click **Add**. Paste the link, give it a name and type a folder, for example "Accounts".
-2. Click **Save**.
-3. Click the link to open it in your browser.
+1. Copy a link in your browser.
+2. Open Hub and paste it: press Ctrl+V (on a Mac Cmd+V), or right-click and choose **Paste**. You can also double-click an empty place or click **Add**, then paste the link and click **Save**.
+3. Wait a moment. Hub adds the title, a short text and a picture of the page.
+4. Click a card to open the link in your browser.
 
-- To find a link, click its folder or use **Search**.
-- To make a new folder, type a new name in **Folder**. A folder without links disappears by itself.
-- Your links are on your computer only. Other people do not see them.
+| Button | What it does |
+|---|---|
+| **Cards** and **List** | Cards show pictures. The list shows more links at once |
+| Star | Makes the link a favorite. Favorites come first |
+| Arrows | Move the link up or down |
+| Pencil | Changes the link, name, folder and tags |
+| Bin | Deletes the link. Click **Undo** to bring it back |
+
+- **Folder:** Hub chooses one for you, for example "Videos" for YouTube. If you change the folder, your next link of that site goes there too.
+- **Tags** are words you add yourself, with commas between them: work, ads. One link can have several tags, but only one folder.
+- To find a link, click a folder or tag at the top, or use **Search**.
+- A folder or tag without links disappears by itself.
+- If a page has changed, click the pencil and then **Refresh**.
+- A private document shows no title or picture, because Hub does not sign in anywhere. Give it a name yourself with the pencil.
+- Your links are on your computer only. Other people do not see them. When you add a link, Hub opens its page once, as your browser would.
 - A link does not give access. To open a private document, you still need permission from its owner.
 
 ## Pulse: check your computer
 
-Pulse has three parts. Nothing it reads leaves your computer.
+Pulse has four parts. Nothing it reads leaves your computer.
 
 **Computer** lists the model, system, processor, memory, graphics card and screens. On Windows it also lists the mainboard, chipset, BIOS and main drivers, and any device that reports a problem.
 
@@ -169,6 +182,24 @@ Pulse has three parts. Nothing it reads leaves your computer.
 | **Unknown** | The drive does not tell. This is common for drives in a USB box |
 
 Click **Speed** to measure how fast a drive writes and reads. It takes about 6 seconds and needs 2 GB of free space. The app removes its test file.
+
+**Internet** (from version 1.2.2) shows how your internet is doing:
+
+- At the top: the speed your computer uses now, a graph of the last two minutes, and the amount used today and in 30 days. A low number here is normal. It only means that little is being downloaded.
+- **Test** measures how fast your internet can go. It takes about 12 seconds. Compare the result with what your provider promises. The last tests stay in the list.
+- **Programs** shows who uses the internet. On a Mac you see how much each program used since you opened the list. Windows does not tell that, so there you see how many connections each program has open.
+
+| Word | What it means |
+|---|---|
+| **Download** | Data coming to you: web pages, videos, files |
+| **Upload** | Data you send: attachments, backups, your picture in a video call |
+| **Delay** | How long a signal needs to go there and back. Lower is better for calls |
+| **Mbps** | The unit internet providers use for speed. 8 Mbps moves 1 MB each second |
+
+- One test uses up to 600 MB on a fast line. Be careful with it on a phone connection.
+- The test sends empty data to Cloudflare, a large internet company. None of your files are sent.
+- The amounts count only while Digimo Toolbox is running. Copying to a drive in your own network counts too.
+- For a fair result, stop big downloads first and use a cable if you can.
 
 **Clean** finds files you may not need:
 

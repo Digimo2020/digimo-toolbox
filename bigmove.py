@@ -23,6 +23,7 @@ import jobqueue
 import account
 import links
 import media
+import net
 import pdftool
 import pulse
 import lang
@@ -33,7 +34,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.2.3"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.6"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -58,6 +59,9 @@ class Api:
         self._pdf = None                     # the PDF that is open in the PDF tool
         self._cleaner = pulse.Cleaner()      # the search for temporary files and copies in Pulse
         self._pulse_links = {}
+        self._meter = net.Meter()            # how much internet this computer uses
+        self._programs = net.Programs()
+        self._net_test = net.Test(self._meter.add_test)
         self._stamps = {}                    # its signatures and logos: id -> Pillow picture
 
     def _dialog(self, kind):
@@ -790,6 +794,10 @@ class Api:
         """Copy a saved detail. Returns None or an error."""
         return capture.copy_text(str(text))
 
+    def paste_text(self):
+        """The text on the clipboard, for Paste in the right-click menu."""
+        return capture.paste_text()
+
     # ---------- saved links tab ----------
     def links_load(self):
         try:
@@ -804,6 +812,25 @@ class Api:
             return {"error": str(e)}
         except OSError as e:
             return {"error": "Could not save: %s" % e}
+
+    def link_add(self, text, folder=""):
+        """Save a new link; link_look() then fills in what its page says."""
+        try:
+            rows, new = links.add(text, folder)
+            return {"links": rows, "url": new["url"]}
+        except ValueError as e:
+            return {"error": str(e)}
+        except OSError as e:
+            return {"error": "Could not save: %s" % e}
+
+    def link_look(self, url, new=False):
+        try:
+            return {"found": links.look(url, bool(new)), "links": links.load()}
+        except (OSError, ValueError) as e:
+            return {"error": "Could not save: %s" % e}
+
+    def link_pictures(self, names):
+        return links.pictures(names)
 
     def link_open(self, url):
         """Open a link in the browser. Returns None or an error."""
@@ -949,6 +976,18 @@ class Api:
     def pulse_clean_twins(self, paths):
         return self._cleaner.clean_twins(paths)
 
+    def pulse_net(self):
+        return dict(self._meter.status(), connection=net.connection(), programs=self._programs.list(), test=self._net_test.status())
+
+    def pulse_net_test(self):
+        self._net_test.start()
+
+    def pulse_net_status(self):
+        return self._net_test.status()
+
+    def pulse_net_stop(self):
+        self._net_test.stop()
+
     def language(self, computer="en"):
         """The language to show: the one chosen, or the one of the computer the first time."""
         chosen = settings.load()["language"] or ("pt" if str(computer).lower().startswith("pt") else "en")
@@ -958,6 +997,13 @@ class Api:
         code = self._use_language(code)
         settings.save({"language": code})
         return code
+
+    def choices(self):
+        """How the window was left. The window's own storage is emptied at every start."""
+        return settings.choices()
+
+    def keep_choices(self, changes):
+        settings.keep_choices(changes)
 
     def _use_language(self, code):
         code = lang.use(code)
@@ -1034,6 +1080,8 @@ def selftest():
             assert store.priority >= 1, "no safe place for the sign-in: " + repr(store)
             assert os.path.isfile(account.certifi.where()), "missing the list for secure connections"
             assert pulse.drives() and pulse.computer()["groups"], "Pulse cannot read this computer"
+            assert net.psutil.net_io_counters(pernic=True), "Pulse cannot read the network counters"
+            net.Programs().list()
             assert lang.words()["Save"] == "Guardar", "the Portuguese list is not packed"
             import annotate                            # proves the note shapes, colors and Image tool are packed in
             assert annotate.norm_rect((9, 8), (2, 1)) == (2, 1, 9, 8)
@@ -1123,6 +1171,7 @@ def main():
         except OSError:
             pass
     api = Api()
+    api._meter.start()
     on_mac = sys.platform == "darwin"
     if on_mac:
         tray_mac.only_own_page_may_call()

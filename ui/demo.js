@@ -5,6 +5,11 @@ window.BigMoveDemo = function () {
   const names = ["DCIM/IMG_4021.MOV", "DCIM/IMG_4022.HEIC", "Projects/site/render_final.exr", "Projects/site/model.blend",
     "Music/Album/01 Opening.flac", "Backups/2026-11.sparsebundle/band.3f", "Video/raw/clip_0042.mp4", "Docs/Contract.pdf"];
   let job = null, nextId = 1, waiting = [], finished = [];
+  let demoLinks = [["Brand guide 2027", "https://docs.google.com/document/d/1", "Documents", ["brand"], true, "Logo, colours and texts for every campaign.", "Google Docs", "steelblue"],
+    ["Digimo Academy", "https://digimo.pt", "", [], true, "Courses and training from Digimo Academy.", "Digimo Academy", "seagreen"],
+    ["How to export a film for the web, step by step, with all the settings", "https://www.youtube.com/watch?v=1", "Videos", ["work", "training"], false, "A long text about the film that does not fit on two lines of the card, so the end is cut off with three dots.", "YouTube", "indianred"],
+    ["Accounts", "https://drive.google.com/x", "Documents", [], false, "", "", ""], ["github.com/python/cpython", "https://github.com/python/cpython", "Code", [], false, "", "", ""]]
+    .map(([name, url, folder, tags, fav, about, site, pic]) => ({ name, url, folder, tags, fav, about, site, pic, icon: "" }));
   const mkJob = (mode, meta) => ({ id: nextId++, meta, t0: Date.now(), done: 0, files: 0, total: (meta.bytes || 48.6 * GB), n: meta.files || 1284, recent: [], mode, cancel: false, cur: 0, curSize: 1, curDone: 0, state: "running", last: Date.now(), speed: 0 });
   const ended = (j) => ["done", "cancelled", "failed"].includes(j.state);
   const drive = (name, total, free) => ({ name, total, free, used: total - free, path: "/" });
@@ -34,7 +39,7 @@ window.BigMoveDemo = function () {
     version: async () => "demo",
     set_capture_notes: async (on) => on,
     language: async (c) => (c || "en").startsWith("pt") ? "pt" : "en",
-    set_language: async (c) => c,
+    set_language: async (c) => c, choices: async () => ({}), keep_choices: async () => {},
     image_open_dialog: async () => demoPicture(),
     image_open: async () => demoPicture(),
     image_paste: async () => demoPicture(true),
@@ -81,10 +86,22 @@ window.BigMoveDemo = function () {
       return { files: Math.min(t * 3, 14210) | 0, bytes: Math.min(t * 9e4, 4.2e8) | 0, done, more: 0, error: "", found: done ? [{ name: "Caches", bytes: 3.1e8 }, { name: "Logs", bytes: 6.4e7 }, { name: "Temporary", bytes: 4.4e7 }] : null };
     },
     pulse_clean: async (names) => ({ moved: names.length, bytes: 1.2e8, kept: 0 }),
+    pulse_net: async () => { const t = Date.now() / 1000; return { connection: { online: true, name: "Wi-Fi" }, today: { down: 2.1e9, up: 3.2e8 }, month: { down: 6.4e10, up: 9.1e9 },
+      history: Array.from({ length: 60 }, (_, i) => [2e6 + 1.6e6 * Math.sin(i / 5) + 5e5 * Math.sin(i * 2), 3e5 + 2e5 * Math.sin(i / 3)]), test: window.__netTest || { running: false, step: "", rate: 0, error: null },
+      tests: [{ time: t - 600, down: 6.1e7, up: 1.26e7, delay: 18 }, { time: t - 90000, down: 5.8e7, up: 1.2e7, delay: 21 }],
+      programs: [["Google Chrome", 8.4e8], ["Teams", 1.2e8], ["Digimo Mail", 3.1e7]].map(([name, down], i) => ({ name, down, up: down / 9, down_rate: 9e5 / (i + 1), up_rate: 4e4, links: 14 - 5 * i })) }; },
+    pulse_net_test: async () => { window.__netTest = { running: true, step: "down", rate: 5.9e7, error: null }; setTimeout(() => { window.__netTest = null; }, 3000); },
+    pulse_net_status: async () => window.__netTest || { running: false, step: "", rate: 0, error: null },
+    pulse_net_stop: async () => { window.__netTest = { running: false, step: "", rate: 0, error: "Stopped" }; },
     pulse_speed: async () => ({ write: 4.3e8, read: 1.1e9 }),
     pdf_sample: async () => ({ ...demoPdf(), name: "Sample form.pdf", sample: true }),
     pdf_restore: async () => null,
-    copy_text: async () => null,
+    copy_text: async () => null, paste_text: async () => "example.com/pasted",
+    links_load: async () => ({ links: demoLinks }), links_save: async (rows) => ({ links: demoLinks = rows.map((r) => ({ ...r, tags: r.tags.map((t) => t.trim()).filter(Boolean) })) }), link_open: async () => null,
+    link_add: async (text, folder) => { const url = /:/.test(text) ? text : "https://" + text; if (!/\./.test(url)) return { error: "That is not a complete link. Copy it from the address bar of your browser." };
+      demoLinks = [{ url, name: url.replace(/^https?:\/\//, ""), folder: folder || "", tags: [], fav: false, about: "", site: "", pic: "", icon: "" }, ...demoLinks]; return { links: demoLinks, url }; },
+    link_look: async (url) => { await new Promise((r) => setTimeout(r, 1500)); demoLinks = demoLinks.map((l) => l.url === url ? { ...l, name: "A new page with a title", about: "What the page says about itself.", pic: "teal" } : l); return { found: true, links: demoLinks }; },
+    link_pictures: async (names) => Object.fromEntries(names.map((n) => [n, "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="382" height="200"><rect width="382" height="200" fill="${n}"/><circle cx="191" cy="100" r="60" fill="white" opacity=".5"/></svg>`)])),
     batch_pick: async (sub) => demoFolder(sub),
     batch_folder: async (path, sub) => demoFolder(sub),
     batch_start: async (folder, o) => {

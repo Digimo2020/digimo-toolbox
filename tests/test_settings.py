@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -23,6 +24,28 @@ class SettingsTest(unittest.TestCase):
         self.assertTrue(s["capture_clipboard"])
         self.assertTrue(s["capture_notes"])
         self.assertTrue(s["start_with_windows"])
+
+    def test_window_choices_are_remembered(self):
+        settings.save({"capture_folder": "X:/pics"}, self.file)
+        settings.keep_choices({"bm-theme": "dark", "bm-tool": "links", "unknown": "x", "dt-panel": {"a": 1}}, self.file)
+        settings.keep_choices({"bm-links-view": "list", "bm-tool": None}, self.file)
+        s = settings.load(self.file)
+        self.assertEqual(s["choices"], {"bm-theme": "dark", "bm-links-view": "list"})
+        self.assertEqual(s["capture_folder"], "X:/pics")
+        self.assertEqual(settings.DEFAULTS["choices"], {})
+
+    def test_damaged_choices_are_ignored(self):
+        settings.save({"choices": ["not", "a", "list"]}, self.file)
+        settings.keep_choices({"bm-theme": "light"}, self.file)
+        self.assertEqual(settings.load(self.file)["choices"], {"bm-theme": "light"})
+
+    def test_two_saves_at_once_lose_nothing(self):
+        jobs = [threading.Thread(target=settings.keep_choices, args=({k: "1"}, self.file)) for k in settings.CHOICES]
+        for j in jobs:
+            j.start()
+        for j in jobs:
+            j.join()
+        self.assertEqual(set(settings.load(self.file)["choices"]), set(settings.CHOICES))
 
     def test_save_keeps_other_values(self):
         settings.save({"capture_folder": "X:/pics"}, self.file)

@@ -268,6 +268,37 @@ def thumbnail(path, width=320):
     return _thumbs[key]
 
 
+def paste_text():
+    """The plain text on the clipboard, or "" when there is none or it cannot be read."""
+    if sys.platform == "darwin":
+        try:                                             # an app started from the Dock has no language set: ask for UTF-8
+            r = subprocess.run(["pbpaste", "-Prefer", "txt"], capture_output=True, timeout=5, env=dict(os.environ, LC_ALL="en_US.UTF-8"))
+            return r.stdout.decode("utf-8", "replace")
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+    u32.GetClipboardData.argtypes, u32.GetClipboardData.restype = [wintypes.UINT], wintypes.HANDLE
+    k32.GlobalLock.argtypes, k32.GlobalLock.restype = [wintypes.HGLOBAL], ctypes.c_void_p
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    if not _open_clipboard_win(u32):
+        return ""
+    try:
+        h = u32.GetClipboardData(13)                     # CF_UNICODETEXT
+        p = k32.GlobalLock(h) if h else None
+        if not p:
+            return ""
+        try:
+            return ctypes.wstring_at(p)
+        finally:
+            k32.GlobalUnlock(h)
+    finally:
+        u32.CloseClipboard()
+
+
 def copy_text(text):
     """Put plain text on the clipboard (used by the Color picker). Returns None or an error."""
     if sys.platform == "darwin":

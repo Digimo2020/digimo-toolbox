@@ -78,6 +78,7 @@
       <div class="apps">
         <button class="icon-btn apps-btn" id="appsBtn" aria-haspopup="menu" aria-expanded="false" aria-label="All apps"><svg><use href="#i-apps"/></svg></button>
         <div class="apps-menu" id="appsMenu" role="menu" hidden></div>
+        <div class="edit-menu" id="editMenu" role="menu" aria-label="Edit" hidden><button role="menuitem" data-e="cut">Cut</button><button role="menuitem" data-e="copy">Copy</button><button role="menuitem" data-e="paste">Paste</button><button role="menuitem" data-e="all">Select all</button></div>
       </div>
       <button class="icon-btn" id="themeBtn" aria-label="Theme: follow system"><svg><use href="#i-auto"/></svg></button>
     </header>
@@ -505,13 +506,14 @@
     <!-- Saved links -->
     <section class="view view-links" aria-labelledby="linksTitle">
      <h1 id="linksTitle" class="sr-only">Hub</h1>
-     <div class="stash-bar"><div class="pills" id="linkFolders" role="group" aria-label="Folders"></div><input type="search" id="linkFind" placeholder="Search" aria-label="Search your links" autocomplete="off" spellcheck="false"></div>
+     <div class="stash-bar link-bar"><div class="seg" id="linkView" role="group" aria-label="Show"><button data-v="cards" aria-pressed="true">Cards</button><button data-v="list" aria-pressed="false">List</button></div><input type="search" id="linkFind" placeholder="Search" aria-label="Search your links" autocomplete="off" spellcheck="false"><div class="pills" id="linkFolders" role="group" aria-label="Folders and tags"></div></div>
      <p class="cap-note" id="linkNote" role="status" hidden></p>
      <form class="card link-form" id="linkForm" hidden novalidate>
-      <label>Link<input id="linkUrl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://"></label>
-      <label>Name<input id="linkName" autocomplete="off"></label>
+      <label class="wide">Link<input id="linkUrl" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" placeholder="https://"></label>
+      <div class="link-more" id="linkMore"><label>Name<input id="linkName" autocomplete="off"></label>
       <label>Folder<input id="linkFolder" list="linkFolderList" autocomplete="off"></label><datalist id="linkFolderList"></datalist>
-      <div class="link-form-foot"><button type="button" class="btn" id="linkCancel">Cancel</button><button type="submit" class="btn" id="linkSave">Save</button></div>
+      <label>Tags<input id="linkTags" autocomplete="off" placeholder="work, ads"></label></div>
+      <div class="link-form-foot"><button type="button" class="btn" id="linkRead" title="Read the title, text and picture of the page again">Refresh</button><button type="button" class="btn" id="linkCancel">Cancel</button><button type="submit" class="btn" id="linkSave">Save</button></div>
      </form>
      <ul class="card link-list" id="linkList"></ul>
      <div class="foot"><span class="stash-safe">Kept on this computer only.</span><button class="primary" id="linkAdd"><svg><use href="#i-plus"/></svg>Add</button></div>
@@ -519,10 +521,20 @@
     <!-- The computer, its drives, cleaning -->
     <section class="view view-pulse" aria-labelledby="pulseTitle">
      <h1 id="pulseTitle" class="sr-only">Pulse</h1>
-     <div class="media-bar"><div class="seg" id="plPart" role="group" aria-label="Show"><button class="on" data-p="computer" aria-pressed="true">Computer</button><button data-p="drives" aria-pressed="false">Drives</button><button data-p="clean" aria-pressed="false">Clean</button></div></div>
+     <div class="media-bar"><div class="seg" id="plPart" role="group" aria-label="Show"><button class="on" data-p="computer" aria-pressed="true">Computer</button><button data-p="drives" aria-pressed="false">Drives</button><button data-p="net" aria-pressed="false">Internet</button><button data-p="clean" aria-pressed="false">Clean</button></div></div>
      <p class="cap-note" id="plNote" role="status" hidden></p>
      <div class="pl-stack" id="plComputer"></div>
      <div class="pl-stack" id="plDrives" hidden></div>
+     <div class="pl-stack" id="plNet" hidden>
+      <div class="card pl-card"><div class="pl-head"><h2 id="ntName" translate="no"></h2><span class="muted"></span><span class="pl-health" id="ntState"></span></div>
+       <div class="nt-now"><span class="nt-in">Download</span><b class="num" id="ntDown"></b><span class="nt-out">Upload</span><b class="num" id="ntUp"></b></div>
+       <canvas class="nt-chart" id="ntChart" role="img" aria-label="Internet use in the last two minutes"></canvas>
+       <div class="pl-line nt-used" title="Counted while Digimo Toolbox is running"><span class="muted">Today</span><b id="ntToday"></b><span class="muted">30 days</span><b id="ntMonth"></b></div></div>
+      <div class="card pl-card"><div class="pl-head"><h2>Speed</h2><span class="muted num" id="ntWhen" translate="no"></span></div>
+       <div class="nt-speed"><div><span>Download</span><b class="num" id="ntTDown"></b></div><div><span>Upload</span><b class="num" id="ntTUp"></b></div><div title="The time a signal needs to go there and back. Lower is better."><span>Delay</span><b class="num" id="ntTDelay"></b></div></div>
+       <ul class="nt-tests" id="ntTests"></ul></div>
+      <div class="card pl-card"><h2>Programs</h2><ul class="nt-tests" id="ntPrograms"></ul><p class="muted nt-why" id="ntWhy"></p></div>
+     </div>
      <div class="pl-stack" id="plClean" hidden>
       <div class="card pl-rows">
        <div><b>Temporary</b><span class="muted">Files that have not changed for a week</span><button class="btn" id="plScan">Search</button></div>
@@ -533,6 +545,7 @@
      </div>
      <div class="foot" data-for="computer"><span class="stash-safe">Nothing is sent. Serial numbers are left out.</span><button class="primary" id="plCopy" disabled title="Copy the whole list, ready to paste"><svg><use href="#i-copy"/></svg>Copy</button></div>
      <div class="foot" data-for="drives" hidden><span class="stash-safe">The speed test removes its own file.</span><button class="btn" id="plAgain">Refresh</button></div>
+     <div class="foot" data-for="net" hidden><span class="stash-safe">The test uses Cloudflare and up to 600 MB of data.</span><button class="primary" id="ntGo" title="Measure the internet speed, about 12 seconds">Test</button></div>
      <div class="foot" data-for="clean" hidden><span class="stash-safe" id="plSum"></span><button class="btn" id="plExtra" hidden title="Tick every copy except the oldest one">Extras</button><button class="primary" id="plGo" disabled><svg><use href="#i-trash"/></svg><span></span></button></div>
     </section>
   </main>

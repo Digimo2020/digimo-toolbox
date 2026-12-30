@@ -9,6 +9,17 @@
                   lastRecentKey: "", lastDone: 0, packetClock: 0, lastFrame: 0 };
   let api = null;
 
+  // ---------- remembered choices ----------
+  // The window's storage is emptied at every start, so Python keeps these in the settings file.
+  const kept = { on: false, opened: false, news: {}, timer: 0 };
+  function keep(name, value) {
+    if (value === null) localStorage.removeItem(name); else localStorage.setItem(name, value);
+    if (!kept.on) return;
+    kept.news[name] = value === null ? null : String(value);
+    clearTimeout(kept.timer);
+    kept.timer = setTimeout(() => { const news = kept.news; kept.news = {}; api.keep_choices(news); }, 150);
+  }
+
   // ---------- formatting ----------
   const units = ["B", "KB", "MB", "GB", "TB"];
   function bytes(n, digits) {
@@ -37,7 +48,7 @@
     root.dataset.theme = t;
     $("themeBtn").querySelector("use").setAttribute("href", themeIcons[t]);
     $("themeBtn").setAttribute("aria-label", "Theme: " + themeNames[t]);
-    localStorage.setItem("bm-theme", t);
+    keep("bm-theme", t);
     drawChart();
   }
   $("themeBtn").onclick = () => setTheme(themes[(themes.indexOf(root.dataset.theme) + 1) % 3]);
@@ -47,7 +58,7 @@
   function setPanel(open) {
     body.classList.toggle("panel-closed", !open);
     $("panelToggle").setAttribute("aria-expanded", String(open));
-    localStorage.setItem("dt-panel", open ? "1" : "0");
+    keep("dt-panel", open ? "1" : "0");
   }
   $("panelToggle").onclick = () => setPanel(body.classList.contains("panel-closed"));
   $("panelClose").onclick = () => setPanel(false);
@@ -56,7 +67,7 @@
   function setPanelWidth(w) {
     w = Math.max(180, Math.min(360, w));
     root.style.setProperty("--panel-w", w + "px");
-    localStorage.setItem("dt-panel-w", w);
+    keep("dt-panel-w", w);
   }
   if (localStorage.getItem("dt-panel-w")) setPanelWidth(+localStorage.getItem("dt-panel-w"));
   $("grip").addEventListener("pointerdown", (e) => {
@@ -466,9 +477,8 @@
     lane.appendChild(p);
   }
 
-  // Speed chart (canvas)
-  function drawChart() {
-    const c = $("chart");
+  // Speed chart (canvas): the first line is filled, a second one is thin. "count" is how many points fit.
+  function paintChart(c, lines, peak, count, label) {
     if (!c || !c.clientWidth) return;
     const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
     c.width = w * dpr; c.height = h * dpr;
@@ -476,26 +486,28 @@
     g.scale(dpr, dpr);
     const css = getComputedStyle(root);
     const accent = css.getPropertyValue("--accent").trim(), line = css.getPropertyValue("--line").trim(), muted = css.getPropertyValue("--muted").trim();
-    const data = state.speeds, max = Math.max(1, state.peak) * 1.15;
+    const max = Math.max(1, peak) * 1.15;
     g.strokeStyle = line; g.lineWidth = 1; g.setLineDash([3, 4]);
     for (let i = 1; i <= 3; i++) { const y = Math.round(h * i / 4) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
     g.setLineDash([]);
-    if (data.length < 2) return;
-    const step = w / 159, x0 = w - (data.length - 1) * step;
+    if (lines[0].length < 2) return;
+    const step = w / (count - 1), x0 = w - (lines[0].length - 1) * step;
     const pt = (v, i) => [x0 + i * step, h - 4 - (v / max) * (h - 12)];
-    g.beginPath();
-    data.forEach((v, i) => { const [x, y] = pt(v, i); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    const trace = (data) => { g.beginPath(); data.forEach((v, i) => { const [x, y] = pt(v, i); i ? g.lineTo(x, y) : g.moveTo(x, y); }); };
+    trace(lines[0]);
     const grad = g.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, accent + "55"); grad.addColorStop(1, accent + "00");
     g.lineTo(w, h); g.lineTo(x0, h); g.closePath(); g.fillStyle = grad; g.fill();
-    g.beginPath();
-    data.forEach((v, i) => { const [x, y] = pt(v, i); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-    g.strokeStyle = accent; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
-    const [lx, ly] = pt(data[data.length - 1], data.length - 1);
+    g.lineJoin = "round";
+    if (lines[1]) { trace(lines[1]); g.strokeStyle = muted; g.lineWidth = 1.5; g.stroke(); }
+    trace(lines[0]);
+    g.strokeStyle = accent; g.lineWidth = 2; g.stroke();
+    const [lx, ly] = pt(lines[0][lines[0].length - 1], lines[0].length - 1);
     g.beginPath(); g.arc(lx - 1, ly, 4, 0, 7); g.fillStyle = accent; g.fill();
     g.fillStyle = muted; g.font = "11px " + css.getPropertyValue("--font");
-    g.fillText(bytes(max / 1.15) + "/s", 4, 14);
+    g.fillText(label(max / 1.15), 4, 14);
   }
+  function drawChart() { paintChart($("chart"), [state.speeds], state.peak, 160, (v) => bytes(v) + "/s"); }
   addEventListener("resize", drawChart);
 
   // ---------- done ----------
@@ -572,8 +584,8 @@
     { id: "pdf", name: "Folio", what: "PDF", icon: "#i-pdf", desc: "Make a PDF smaller, remove or separate pages, write, highlight, fill in forms, sign." },
     { id: "stash", name: "Stash", what: "Details", icon: "#i-card", desc: "Your name, phone, address and more, ready to put in a PDF." },
     { id: "media", name: "Depot", what: "Media", icon: "#i-media", desc: "Your pictures, videos and sound in one place, on this computer." },
-    { id: "links", name: "Hub", what: "Links", icon: "#i-link", desc: "Your documents and websites, sorted in folders, one click away." },
-    { id: "pulse", name: "Pulse", what: "Computer", icon: "#i-pulse", desc: "What is in this computer, how its drives are doing, and what can be cleaned up." },
+    { id: "links", name: "Hub", what: "Links", icon: "#i-link", desc: "Your documents and websites as cards or a list, one click away." },
+    { id: "pulse", name: "Pulse", what: "Computer", icon: "#i-pulse", desc: "What is in this computer, how its drives and internet are doing, and what can be cleaned up." },
   ];
   const MAX_TABS = 9;
 
@@ -581,7 +593,7 @@
     setMode("tools");
     if (!TOOLS.some((t) => t.id === id)) id = TOOLS[0].id;
     body.dataset.tool = id;
-    localStorage.setItem("bm-tool", id);
+    keep("bm-tool", id);
     document.querySelectorAll(".tab").forEach((b) => {
       const on = b.dataset.tool === id;
       b.setAttribute("aria-selected", String(on));
@@ -599,7 +611,7 @@
     if (id === "pulse") plShow();
     if (id === "move") requestAnimationFrame(drawChart);
   }
-  window.bmOpenTool = (id) => setTool(id);      // the menu bar and tray open a tool directly
+  window.bmOpenTool = (id) => { kept.opened = true; setTool(id); };      // the menu bar and tray open a tool directly
 
   $("tabs").innerHTML = TOOLS.slice(0, MAX_TABS).map((t) =>
     `<button class="tab" role="tab" data-tool="${t.id}" aria-selected="false" title="${esc(t.desc)}">` +
@@ -759,31 +771,112 @@
     mdPaint();
   });
 
+  // ---------- Right-click menu ----------
+  // The window has no menu of its own (pywebview takes it away), so text fields get this one.
+  const em = { field: null };
+  const TYPED = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button], [type=submit])";
+  const emClose = () => { $("editMenu").hidden = true; };
+  addEventListener("contextmenu", (e) => {
+    const f = e.target.closest(TYPED), hub = !f && e.target.closest(".view-links") && !e.target.closest("button, .link-go, .link-acts");
+    emClose();
+    if (!f && !hub) return;
+    e.preventDefault();
+    em.field = f;
+    if (f) f.focus();
+    const fixed = f && (f.readOnly || f.disabled), some = f && (f.selectionStart === null || f.selectionStart !== f.selectionEnd), secret = f && f.type === "password";
+    const off = { cut: !some || secret || fixed, copy: !some || secret, paste: fixed, all: !f || !f.value };
+    const m = $("editMenu");
+    for (const b of m.children) { b.disabled = !!off[b.dataset.e]; b.hidden = !f && b.dataset.e !== "paste"; }
+    m.hidden = false;
+    const at = f && !e.clientX && !e.clientY ? f.getBoundingClientRect() : { left: e.clientX, bottom: e.clientY };      // opened with the keyboard
+    m.style.left = Math.max(4, Math.min(at.left, innerWidth - m.offsetWidth - 4)) + "px";
+    m.style.top = Math.max(4, Math.min(at.bottom, innerHeight - m.offsetHeight - 4)) + "px";
+  });
+  $("editMenu").addEventListener("mousedown", (e) => e.preventDefault());        // the field keeps its selection
+  $("editMenu").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"), f = em.field;
+    if (!b) return;
+    emClose();
+    if (f) f.focus();
+    if (b.dataset.e === "all") f.select();
+    if (b.dataset.e === "cut" || b.dataset.e === "copy") document.execCommand(b.dataset.e);
+    if (b.dataset.e === "paste") {
+      const text = await api.paste_text();
+      if (!text) return;
+      if (!f) { lkNew(text.trim()); return; }
+      f.focus();
+      document.execCommand("insertText", false, f.tagName === "TEXTAREA" ? text : text.replace(/[\r\n]+/g, " ").trim());     // like typing: undo works
+    }
+  });
+  addEventListener("mousedown", (e) => { if (!e.target.closest("#editMenu")) emClose(); }, true);
+  addEventListener("blur", emClose);
+  addEventListener("resize", emClose);
+  addEventListener("scroll", emClose, true);
+  addEventListener("keydown", (e) => {
+    const m = $("editMenu");
+    if (m.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const all = [...m.children].filter((b) => !b.hidden && !b.disabled), n = all.indexOf(document.activeElement);
+      e.preventDefault(); e.stopPropagation();
+      all[n < 0 ? 0 : (n + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus();
+    } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); emClose(); if (em.field) em.field.focus(); }
+    else if (!m.contains(document.activeElement)) emClose();
+  }, true);
+
   // ---------- Saved links ----------
-  const lk = { links: [], folder: null, editing: null, ok: false };      // folder null = all, "" = without a folder
+  // show: which links are on screen ("all", "fav", "folder" or "tag", and its name). reading: pages being read now.
+  const lk = { links: [], show: ["all"], editing: null, ok: false, cards: localStorage.getItem("bm-links-view") !== "list", pics: {}, reading: new Set() };
   function lkNote(text, bad, undo) {
     const n = $("linkNote");
     n.textContent = text || ""; n.hidden = !text; n.classList.toggle("bad", !!bad);
     if (undo) { const b = document.createElement("button"); b.className = "link-btn"; b.textContent = "Undo"; b.onclick = undo; n.append(" ", b); }
   }
   const lkHost = (url) => url.replace(/^(https?:\/\/|mailto:)(www\.)?/i, "").replace(/\/$/, "");
-  function lkPaint() {
-    const folders = [...new Set(lk.links.map((l) => l.folder))].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
-    if (lk.folder !== null && !folders.includes(lk.folder)) lk.folder = null;
-    const named = folders.filter(Boolean);
-    $("linkFolders").innerHTML = !named.length ? "" : [null, ...folders].map((f) =>
-      `<button class="pill" ${f ? 'translate="no"' : ""} aria-pressed="${f === lk.folder}" ${f === null ? "" : `data-f="${esc(f)}"`}>${f === null ? "All" : esc(f || "Other")}</button>`).join("");
-    $("linkFolderList").innerHTML = named.map((f) => `<option value="${esc(f)}"></option>`).join("");
+  const lkSite = (l) => l.site || lkHost(l.url).split(/[/?#]/)[0];
+  const lkIn = (l, [kind, v]) => kind === "fav" ? l.fav : kind === "folder" ? l.folder === v : kind === "tag" ? l.tags.includes(v) : true;
+  function lkShown() {                             // favorites first, then the user's own order
     const words = $("linkFind").value.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = lk.links.map((l, i) => ({ ...l, i }))
-      .filter((l) => (lk.folder === null || l.folder === lk.folder) && words.every((w) => `${l.name} ${l.url} ${l.folder}`.toLowerCase().includes(w)))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    $("linkList").innerHTML = list.map((l) =>
-      `<li data-i="${l.i}"><button class="link-go" data-do="open" title="Open ${esc(l.url)}"><svg><use href="#i-link"/></svg><b translate="no">${esc(l.name)}</b>` +
-      `<span class="muted">${esc(lkHost(l.url))}</span>${lk.folder === null && l.folder ? `<span class="tag" translate="no">${esc(l.folder)}</span>` : ""}</button>` +
-      [["copy", "Copy", "i-copy"], ["edit", "Edit", "i-edit"], ["delete", "Delete", "i-trash"]].map(([d, t, ico]) =>
-        `<button class="icon-btn" data-do="${d}" title="${t}" aria-label="${t} ${esc(l.name)}"><svg><use href="#${ico}"/></svg></button>`).join("") + `</li>`).join("")
-      || `<li class="empty">${lk.links.length ? "Nothing found." : "Click Add to save your first link."}</li>`;
+    return lk.links.map((l, i) => ({ ...l, i }))
+      .filter((l) => lkIn(l, lk.show) && words.every((w) => `${l.name} ${l.url} ${l.folder} ${l.site} ${l.about} ${l.tags.map((t) => "#" + t).join(" ")}`.toLowerCase().includes(w)))
+      .sort((a, b) => b.fav - a.fav || a.i - b.i);
+  }
+  function lkPaint() {
+    if (!lk.links.some((l) => lkIn(l, lk.show))) lk.show = ["all"];
+    const abc = (list) => [...new Set(list)].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
+    const folders = abc(lk.links.map((l) => l.folder)), named = folders.filter(Boolean);
+    const pills = [["all", "", "All"], ...(lk.links.some((l) => l.fav) ? [["fav", "", "Favorites"]] : []),
+      ...(named.length ? folders.map((f) => ["folder", f, f || "Other"]) : []), ...abc(lk.links.flatMap((l) => l.tags)).map((t) => ["tag", t, "#" + t])];
+    $("linkFolders").innerHTML = pills.length < 2 ? "" : pills.map(([k, v, text]) =>
+      `<button class="pill" ${v ? 'translate="no"' : ""} aria-pressed="${k === lk.show[0] && v === (lk.show[1] || "")}" data-k="${k}" data-v="${esc(v)}">${esc(text)}</button>`).join("");
+    $("linkFolderList").innerHTML = named.map((f) => `<option value="${esc(f)}"></option>`).join("");
+    for (const b of $("linkView").children) { const on = (b.dataset.v === "cards") === lk.cards; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    const list = lkShown(), ul = $("linkList");
+    ul.className = lk.cards && list.length ? "link-cards" : "card link-list";
+    ul.innerHTML = list.map((l, n) => {
+      const act = (d, t, ico, off, cls) => `<button class="icon-btn ${cls || ""}" data-do="${d}" title="${t}" aria-label="${t} ${esc(l.name)}"${off ? " disabled" : ""}><svg><use href="#${ico}"/></svg></button>`;
+      const beside = (m) => list[m] && list[m].fav === l.fav;
+      const wait = lk.reading.has(l.url);
+      const face = `<span class="link-face"${l.icon ? ` data-pic="${l.icon}"` : ""} aria-hidden="true" translate="no">${esc((lkSite(l)[0] || "?").toUpperCase())}</span>`;
+      const about = wait ? `<span class="link-about">Reading the page…</span>` : l.about ? `<span class="link-about" translate="no">${esc(l.about)}</span>` : "";
+      return `<li data-i="${l.i}"${wait ? ' class="wait"' : ""}><button class="link-go" data-do="open" title="Open ${esc(l.url)}">` +
+        (lk.cards ? `<span class="link-pic"${l.pic ? ` data-pic="${l.pic}"` : ""}>${l.pic ? "" : face}</span>` : face) +
+        `<span class="link-text"><b translate="no">${esc(l.name)}</b>${about}<span class="link-site"><span translate="no">${esc(lkSite(l))}</span>` +
+        `${l.folder && lk.show[0] !== "folder" ? `<span class="tag" translate="no">${esc(l.folder)}</span>` : ""}${l.tags.map((t) => `<span class="tag" translate="no">#${esc(t)}</span>`).join("")}</span></span></button>` +
+        `<span class="link-acts">${act("fav", l.fav ? "Remove from favorites" : "Add to favorites", "i-star", false, l.fav ? "on" : "")}${act("up", "Move up", "i-chevron", !beside(n - 1), "up")}${act("down", "Move down", "i-chevron", !beside(n + 1))}` +
+        `${act("copy", "Copy", "i-copy")}${act("edit", "Edit", "i-edit")}${act("delete", "Delete", "i-trash")}</span></li>`;
+    }).join("") || `<li class="empty">${lk.links.length ? "Nothing found." : "Double-click here to add your first link, or paste one."}</li>`;
+    lkPictures();
+  }
+  async function lkPictures() {                    // the pictures come after the list, a few at a time
+    const put = () => document.querySelectorAll("#linkList [data-pic]").forEach((el) => {
+      const src = lk.pics[el.dataset.pic];
+      if (!src) return;
+      const im = new Image(); im.alt = ""; im.src = src; el.replaceChildren(im); el.classList.add("has"); el.removeAttribute("data-pic");
+    });
+    put();
+    const need = [...new Set([...document.querySelectorAll("#linkList [data-pic]")].map((el) => el.dataset.pic))].filter((n) => !(n in lk.pics));
+    for (const n of need) lk.pics[n] = "";         // asked for once
+    for (let i = 0; i < need.length; i += 20) { Object.assign(lk.pics, await api.link_pictures(need.slice(i, i + 20))); put(); }
   }
   async function lkLoad() {
     if (!api || !api.links_load) { lkPaint(); return; }
@@ -801,48 +894,92 @@
     lkPaint();
     return true;
   }
+  async function lkLook(url, fresh) {              // read the page of a link; the rest stays usable
+    lk.reading.add(url); lkPaint();
+    const r = await api.link_look(url, fresh);
+    lk.reading.delete(url);
+    if (r.error) lkNote(r.error, true);
+    else { lk.links = r.links; if (!r.found) lkNote("The link is saved. Its page gave no details."); }
+    lkPaint();
+  }
+  async function lkNew(text) {
+    if (!lk.ok) return false;
+    const r = await api.link_add(text, lk.show[0] === "folder" ? lk.show[1] : "");
+    if (r.error) { lkNote(r.error, true); return false; }
+    lk.links = r.links;
+    const l = lk.links.find((x) => x.url === r.url);
+    if (!lkIn(l, lk.show)) lk.show = ["all"];
+    $("linkFind").value = "";
+    lkNote(`Saved “${l.name}”.`);
+    if (/^mailto:/i.test(r.url)) lkPaint(); else lkLook(r.url, true);
+    return true;
+  }
   function lkForm(i) {                             // i: the link to change, or null for a new one
-    const l = i === null ? { url: "", name: "", folder: lk.folder || "" } : lk.links[i];
+    if (!lk.ok) return;
+    const l = i === null ? { url: "", name: "", folder: "", tags: [] } : lk.links[i];
     lk.editing = i;
-    $("linkUrl").value = l.url; $("linkName").value = l.name; $("linkFolder").value = l.folder;
+    $("linkUrl").value = l.url; $("linkName").value = l.name; $("linkFolder").value = l.folder; $("linkTags").value = l.tags.join(", ");
+    $("linkMore").hidden = $("linkRead").hidden = i === null;
     $("linkForm").hidden = false;
     lkNote("");
-    $("linkUrl").focus();
+    $("linkForm").scrollIntoView({ block: "nearest" });
+    $(i === null ? "linkUrl" : "linkName").focus();
   }
   const lkClose = () => { $("linkForm").hidden = true; $("linkAdd").focus(); };
   $("linkAdd").onclick = () => lkForm(null);
   $("linkCancel").onclick = lkClose;
+  $("linkRead").onclick = () => { const url = lk.links[lk.editing].url; lkClose(); lkLook(url, false); };
   $("linkForm").addEventListener("keydown", (e) => { if (e.key === "Escape") lkClose(); });
   $("linkForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const url = $("linkUrl").value.trim(), folder = $("linkFolder").value.trim();
-    const row = { url, name: $("linkName").value.trim() || lkHost(url), folder };
-    const rows = lk.links.slice();
-    if (lk.editing === null) rows.push(row); else rows[lk.editing] = row;
-    if (!await lkSave(rows)) { $("linkUrl").focus(); return; }
+    const url = $("linkUrl").value.trim();
+    if (lk.editing === null) { if (await lkNew(url)) lkClose(); else $("linkUrl").focus(); return; }
+    const old = lk.links[lk.editing], moved = url !== old.url;
+    const row = { ...old, url, name: $("linkName").value.trim() || lkHost(url), folder: $("linkFolder").value.trim(), tags: $("linkTags").value.split(",") };
+    if (moved) Object.assign(row, { about: "", site: "", pic: "", icon: "" });       // those belong to the old page
+    const at = lk.editing;
+    if (!await lkSave(lk.links.map((l, n) => n === at ? row : l))) { $("linkUrl").focus(); return; }
+    if (!lkIn(lk.links[at], lk.show)) lk.show = ["all"];
     lkNote(`Saved “${row.name}”.`);
-    if (lk.folder !== null && lk.folder !== folder) lk.folder = folder;      // show where it went
-    $("linkFind").value = "";
     lkPaint(); lkClose();
+    if (moved) lkLook(lk.links[at].url, false);
   });
   $("linkFind").addEventListener("input", lkPaint);
+  $("linkView").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) { lk.cards = b.dataset.v === "cards"; keep("bm-links-view", b.dataset.v); lkPaint(); }
+  });
   $("linkFolders").addEventListener("click", (e) => {
     const b = e.target.closest(".pill");
-    if (b) { lk.folder = "f" in b.dataset ? b.dataset.f : null; lkPaint(); }
+    if (b) { lk.show = [b.dataset.k, b.dataset.v]; lkPaint(); }
+  });
+  document.querySelector(".view-links").addEventListener("dblclick", (e) => {
+    if (!e.target.closest("button, input, form, .link-list li:not(.empty), .link-cards li, .foot")) lkForm(null);
+  });
+  document.addEventListener("paste", (e) => {      // a link pasted anywhere in Hub is added
+    if (body.dataset.tool !== "links" || !$("linkFind").offsetParent || e.target.closest("input, textarea, [contenteditable]")) return;
+    const text = (e.clipboardData.getData("text/plain") || "").trim();
+    if (text) { e.preventDefault(); lkNew(text); }
   });
   $("linkList").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-do]");
     if (!b) return;
-    const i = +b.closest("li").dataset.i, l = lk.links[i];
-    if (b.dataset.do === "open") { const bad = await api.link_open(l.url); if (bad) lkNote(bad, true); }
-    if (b.dataset.do === "copy") { const bad = await api.copy_text(l.url); lkNote(bad ? "Not copied: " + bad : "Copied.", !!bad); }
-    if (b.dataset.do === "edit") lkForm(i);
-    if (b.dataset.do === "delete") {
-      $("linkForm").hidden = true;                 // the numbers of the links change
-      if (await lkSave(lk.links.filter((_, n) => n !== i))) {
-        lkNote(`Deleted “${l.name}”.`, false, async () => { if (await lkSave([...lk.links, l])) lkNote(""); });
-      }
+    const i = +b.closest("li").dataset.i, l = lk.links[i], what = b.dataset.do;
+    if (what === "open") { const bad = await api.link_open(l.url); if (bad) lkNote(bad, true); }
+    if (what === "copy") { const bad = await api.copy_text(l.url); lkNote(bad ? "Not copied: " + bad : "Copied.", !!bad); }
+    if (what === "edit") lkForm(i);
+    if (["fav", "up", "down", "delete"].includes(what)) $("linkForm").hidden = true;     // the numbers of the links change
+    const again = (n) => { const li = $("linkList").querySelector(`[data-i="${n}"]`); if (li) { li.scrollIntoView({ block: "nearest" }); const x = li.querySelector(`[data-do="${what}"]`); (x.disabled ? li.querySelector(".link-go") : x).focus(); } };
+    if (what === "fav" && await lkSave(lk.links.map((x, n) => n === i ? { ...x, fav: !x.fav } : x))) again(i);
+    if (what === "up" || what === "down") {
+      const list = lkShown(), other = list[list.findIndex((x) => x.i === i) + (what === "up" ? -1 : 1)];
+      if (!other) return;
+      const rows = lk.links.slice();
+      [rows[i], rows[other.i]] = [rows[other.i], rows[i]];
+      if (await lkSave(rows)) again(other.i);
     }
+    if (what === "delete" && await lkSave(lk.links.filter((_, n) => n !== i)))
+      lkNote(`Deleted “${l.name}”.`, false, async () => { const rows = lk.links.slice(); rows.splice(i, 0, l); if (await lkSave(rows)) lkNote(""); });
   });
 
   // ---------- Color picker tool ----------
@@ -1153,7 +1290,7 @@
   };
   function setFmt(f, quiet) {
     im.fmt = f;
-    if (!quiet) localStorage.setItem("bm-img-fmt", f);
+    if (!quiet) keep("bm-img-fmt", f);
     for (const b of $("fmtSeg").children) b.classList.toggle("on", b.dataset.f === f);
     $("qRow").hidden = f === "png";
     $("fmtHint").textContent = FMT_HINT[f] + (f === "jpg" && im.hasAlpha ? ". See-through parts become white." : "");
@@ -1289,7 +1426,7 @@
   $("bSizeMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { bt.mode = b.dataset.m; bRefresh(); } });
   $("bPills").addEventListener("click", (e) => { const b = e.target.closest(".pill"); if (b) { $("bW").value = b.dataset.w; $("bH").value = b.dataset.h; bRefresh(); } });
   for (const id of ["bW", "bH", "bNoEnlarge"]) $(id).addEventListener("input", bRefresh);
-  $("bFmt").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { bt.fmt = b.dataset.f; localStorage.setItem("bm-batch-fmt", bt.fmt); bRefresh(); } });
+  $("bFmt").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { bt.fmt = b.dataset.f; keep("bm-batch-fmt", bt.fmt); bRefresh(); } });
   $("bQ").addEventListener("input", () => { $("bQVal").textContent = $("bQ").value; });
   $("bSub").addEventListener("change", () => { if (bt.folder && !bt.running) batchLook(bt.folder.path); });
 
@@ -2061,7 +2198,7 @@
     const room = view.clientWidth - 32 - 13 - 220;
     w = Math.round(Math.max(232, Math.min(420, room, w)));
     root.style.setProperty("--cap-left", w + "px");
-    if (save) localStorage.setItem("dt-cap-left", w);
+    if (save) keep("dt-cap-left", w);
   }
   if (localStorage.getItem("dt-cap-left")) root.style.setProperty("--cap-left", localStorage.getItem("dt-cap-left") + "px");
   $("capSplit").addEventListener("pointerdown", (e) => {
@@ -2078,7 +2215,7 @@
     if (e.key === "ArrowLeft") setCapLeft(w - 20, true);
     if (e.key === "ArrowRight") setCapLeft(w + 20, true);
   });
-  $("capSplit").addEventListener("dblclick", () => { root.style.removeProperty("--cap-left"); localStorage.removeItem("dt-cap-left"); });
+  $("capSplit").addEventListener("dblclick", () => { root.style.removeProperty("--cap-left"); keep("dt-cap-left", null); });
 
   $("recent").addEventListener("click", async (e) => {
     const wrap = e.target.closest(".pic-wrap");
@@ -2246,7 +2383,7 @@
   async function plShow() {
     if (!api || !api.pulse_computer) return;
     for (const b of $("plPart").children) { const on = b.dataset.p === pulse.part; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
-    for (const [p, id] of [["computer", "plComputer"], ["drives", "plDrives"], ["clean", "plClean"]]) $(id).hidden = p !== pulse.part;
+    for (const [p, id] of [["computer", "plComputer"], ["drives", "plDrives"], ["net", "plNet"], ["clean", "plClean"]]) $(id).hidden = p !== pulse.part;
     for (const el of document.querySelectorAll(".view-pulse [data-for]")) el.hidden = el.dataset.for !== pulse.part;
     if (pulse.part === "computer" && !pulse.computer) {
       plFill($("plComputer"), plSteps("Reading the computer", ["Looking at the parts", "Reading the drivers", "Finding the help pages"], "exploded"));
@@ -2255,6 +2392,7 @@
       $("plCopy").disabled = false;
     }
     if (pulse.part === "drives" && !pulse.drives) plDrives();
+    if (pulse.part === "net") ntLook();
     if (pulse.part === "clean") plPaint();
   }
 
@@ -2360,7 +2498,65 @@
     plCard(n);
   });
 
-  // ----- cleaning: search first, tick, then move to the Trash. Nothing is ticked by itself. -----
+  // internet: looks every two seconds while it is on screen, faster while the speed test runs
+  const nt = { got: null, test: null, timer: null, fast: null };
+  const ntSeen = () => body.dataset.tool === "pulse" && body.dataset.mode !== "chat" && pulse.part === "net" && !document.hidden;
+  const mbps = (v) => { const m = v * 8 / 1e6; return (m < 10 ? m.toFixed(1) : Math.round(m)) + " Mbps"; };
+  async function ntLook() {
+    nt.timer = nt.timer || setInterval(() => { if (ntSeen()) ntLook(); }, 2000);
+    nt.got = await api.pulse_net();
+    nt.test = nt.got.test;
+    ntPaint();
+    if (nt.test.running) ntFollow();
+  }
+  function ntPaint() {
+    const g = nt.got, now = g.history[g.history.length - 1] || [0, 0], on = g.connection.online;
+    $("ntName").textContent = g.connection.name;
+    $("ntState").textContent = on ? "Online" : "Offline"; $("ntState").className = "pl-health " + (on ? "ok" : "bad");
+    $("ntDown").textContent = mbps(now[0]); $("ntUp").textContent = mbps(now[1]);
+    $("ntToday").textContent = bytes(g.today.down + g.today.up); $("ntMonth").textContent = bytes(g.month.down + g.month.up);
+    ntChart(); ntPaintTest();
+    const amounts = plMac, rows = g.programs.slice(0, 10);
+    plFill($("ntPrograms"), rows.map((p) => `<li><b translate="no">${esc(p.name)}</b>` + (amounts
+      ? `<span class="muted num" title="Now">${mbps(p.down_rate + p.up_rate)}</span><span class="num" title="Download and upload together">${bytes(p.down + p.up)}</span>`
+      : `<span class="num">${plural(p.links, "connection")}</span>`) + `</li>`).join(""));
+    $("ntWhy").textContent = !rows.length ? "No program has used the internet yet." : amounts ? "Counted since you opened this list." : "Windows does not tell how much each program uses.";
+  }
+  function ntChart() {
+    if (!nt.got) return;
+    const h = nt.got.history, down = h.map((x) => x[0]), up = h.map((x) => x[1]);
+    paintChart($("ntChart"), [down, up], Math.max(12500, ...down, ...up), 60, mbps);
+  }
+  addEventListener("resize", ntChart);
+  function ntPaintTest() {
+    const t = nt.test, all = nt.got.tests, last = t.running ? {} : all[0] || {};
+    for (const [step, id] of [["down", "ntTDown"], ["up", "ntTUp"]]) $(id).textContent = t.step === step ? mbps(t.rate) : last[step] ? mbps(last[step]) : "–";
+    $("ntTDelay").textContent = last.delay ? Math.round(last.delay) + " ms" : "–";
+    $("ntGo").textContent = t.running ? "Stop" : "Test";
+    const when = (x) => new Date(x.time * 1000).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short" });
+    $("ntWhen").textContent = last.time ? when(last) : "";
+    plFill($("ntTests"), all.slice(t.running ? 0 : 1, 5).map((x) => `<li><span class="muted num" translate="no">${when(x)}</span>` +
+      `<span class="num"><span>Download</span> ${mbps(x.down)}</span><span class="num"><span>Upload</span> ${mbps(x.up)}</span></li>`).join(""));
+  }
+  function ntFollow() {
+    nt.fast = nt.fast || setInterval(async () => {
+      nt.test = await api.pulse_net_status();
+      if (nt.test.running) return ntPaintTest();
+      clearInterval(nt.fast); nt.fast = null;
+      if (nt.test.error && pulse.part === "net") plNote(nt.test.error, nt.test.error !== "Stopped");
+      ntLook();
+    }, 250);
+  }
+  $("ntGo").onclick = async () => {
+    if (nt.test && nt.test.running) return api.pulse_net_stop();
+    plNote("");
+    await api.pulse_net_test();
+    nt.test = await api.pulse_net_status();
+    if (nt.got) ntPaintTest();
+    ntFollow();
+  };
+
+  // cleaning: search first, tick, then move to the Trash. Nothing is ticked by itself.
   const PL_JUNK = { Caches: "Copies that programs keep to be faster. They make them again.", Logs: "Reports of programs.", Temporary: "Leftovers of programs." };
   function plPaint(still) {
     const f = pulse.found, box = $("plResult");
@@ -2446,10 +2642,24 @@
   $("langs").addEventListener("click", async (e) => { const b = e.target.closest("[data-lang]"); if (b && api) showLang(await api.set_language(b.dataset.lang)); });
 
   // ---------- connect to Python (or a demo when opened in a browser) ----------
+  // Put the window back as it was left.
+  function restore(saved) {
+    for (const [name, value] of Object.entries(saved)) localStorage.setItem(name, value);
+    const was = (name) => localStorage.getItem(name);
+    if (themes.includes(was("bm-theme"))) setTheme(was("bm-theme"));
+    setPanel(was("dt-panel") === "1" && innerWidth > 640);
+    if (+was("dt-panel-w")) setPanelWidth(+was("dt-panel-w"));
+    if (+was("dt-cap-left")) root.style.setProperty("--cap-left", +was("dt-cap-left") + "px");
+    if (FMT_HINT[was("bm-img-fmt")]) setFmt(was("bm-img-fmt"), true);
+    if (FMT_HINT[was("bm-batch-fmt")]) { bt.fmt = was("bm-batch-fmt"); bRefresh(); }
+    lk.cards = was("bm-links-view") !== "list";
+    setTool(kept.opened ? body.dataset.tool : was("bm-tool") || "move");      // a tool opened from the menu bar wins
+    kept.on = true;
+  }
   function ready(a) {
     api = a;
     Promise.resolve(a.version()).then((v) => { $("ver").textContent = /^[0-9]/.test(v) ? "v" + v : v; });
-    setTool(localStorage.getItem("bm-tool") || "move");
+    Promise.resolve(a.choices()).then(restore, () => restore({}));
     Promise.resolve(a.language(navigator.language)).then(showLang);
   }
   setTool(localStorage.getItem("bm-tool") || "move");

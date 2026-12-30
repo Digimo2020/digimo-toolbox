@@ -27,7 +27,7 @@
     const core = text.trim();
     if (!core) return text;
     const out = find(core) ?? core;
-    return text.replace(core, () => out).replace(/(\d)\.(\d+ [KMGT]B)/g, "$1,$2");          // 1,25 GB
+    return text.replace(core, () => out).replace(/(\d)\.(\d+ (?:[KMGT]B|Mbps))/g, "$1,$2");          // 1,25 GB, 1,5 Mbps
   }
 
   const ATTRS = ["title", "aria-label", "placeholder"];
