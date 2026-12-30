@@ -233,6 +233,8 @@ window.PT = {
 "Picture": "Imagem",
 "Use the picture that is on the clipboard": "Usar a imagem que está copiada",
 "Paste": "Colar",
+"Cut": "Cortar",
+"Select all": "Selecionar tudo",
 "Crop": "Recortar",
 "Drag": "Arrastar",
 "Reset": "Repor",

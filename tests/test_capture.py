@@ -75,6 +75,15 @@ class CaptureTest(unittest.TestCase):
         self.assertFalse(r["copied"])
         self.assertIn("busy", r["error"])
 
+    def test_text_can_be_pasted(self):
+        with mock.patch.object(capture.sys, "platform", "darwin"), \
+                mock.patch.object(capture.subprocess, "run", return_value=mock.Mock(stdout="https://a.pt/ação".encode())) as run:
+            self.assertEqual(capture.paste_text(), "https://a.pt/ação")
+            self.assertIn("UTF-8", run.call_args.kwargs["env"]["LC_ALL"])
+            run.side_effect = OSError
+            self.assertEqual(capture.paste_text(), "")
+        self.assertIsInstance(capture.paste_text(), str)          # the real one, on the system the tests run on
+
     def test_no_clipboard_when_not_wanted(self):
         with mock.patch.object(capture, "grab_full_screen", return_value=sample()), \
                 mock.patch.object(capture, "copy_to_clipboard") as copy:

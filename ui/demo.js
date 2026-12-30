@@ -79,7 +79,7 @@ window.BigMoveDemo = function () {
     pulse_speed: async () => ({ write: 4.3e8, read: 1.1e9 }),
     pdf_sample: async () => ({ ...demoPdf(), name: "Sample form.pdf", sample: true }),
     pdf_restore: async () => null,
-    copy_text: async () => null,
+    copy_text: async () => null, paste_text: async () => "example.com/pasted",
     links_load: async () => ({ links: demoLinks }), links_save: async (rows) => ({ links: demoLinks = rows.map((r) => ({ ...r, tags: r.tags.map((t) => t.trim()).filter(Boolean) })) }), link_open: async () => null,
     link_add: async (text, folder) => { const url = /:/.test(text) ? text : "https://" + text; if (!/\./.test(url)) return { error: "That is not a complete link. Copy it from the address bar of your browser." };
       demoLinks = [{ url, name: url.replace(/^https?:\/\//, ""), folder: folder || "", tags: [], fav: false, about: "", site: "", pic: "", icon: "" }, ...demoLinks]; return { links: demoLinks, url }; },

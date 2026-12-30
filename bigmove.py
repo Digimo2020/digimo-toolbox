@@ -34,7 +34,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.2.3"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.4"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -749,6 +749,10 @@ class Api:
     def copy_text(self, text):
         """Copy a saved detail. Returns None or an error."""
         return capture.copy_text(str(text))
+
+    def paste_text(self):
+        """The text on the clipboard, for Paste in the right-click menu."""
+        return capture.paste_text()
 
     # ---------- saved links tab ----------
     def links_load(self):

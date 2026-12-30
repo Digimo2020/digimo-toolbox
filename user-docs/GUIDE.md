@@ -2,7 +2,7 @@
 
 Digimo Toolbox is one small app with eight tools for everyday office work. It runs on Windows and on Mac. This guide says what each tool is for, who it helps and how to use it.
 
-Written for version 1.2.3. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
+Written for version 1.2.4. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
 
 ## The nine tools
 
@@ -142,7 +142,7 @@ New to Folio? Click **Sample** for a practice form.
 ## Hub: open your important links
 
 1. Copy a link in your browser.
-2. Open Hub and paste it (Ctrl+V, on a Mac Cmd+V). You can also double-click an empty place or click **Add**, then paste the link and click **Save**.
+2. Open Hub and paste it: press Ctrl+V (on a Mac Cmd+V), or right-click and choose **Paste**. You can also double-click an empty place or click **Add**, then paste the link and click **Save**.
 3. Wait a moment. Hub adds the title, a short text and a picture of the page.
 4. Click a card to open the link in your browser.
 

@@ -754,6 +754,58 @@
     mdPaint();
   });
 
+  // ---------- Right-click menu ----------
+  // The window has no menu of its own (pywebview takes it away), so text fields get this one.
+  const em = { field: null };
+  const TYPED = "textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=button], [type=submit])";
+  const emClose = () => { $("editMenu").hidden = true; };
+  addEventListener("contextmenu", (e) => {
+    const f = e.target.closest(TYPED), hub = !f && e.target.closest(".view-links") && !e.target.closest("button, .link-go, .link-acts");
+    emClose();
+    if (!f && !hub) return;
+    e.preventDefault();
+    em.field = f;
+    if (f) f.focus();
+    const fixed = f && (f.readOnly || f.disabled), some = f && (f.selectionStart === null || f.selectionStart !== f.selectionEnd), secret = f && f.type === "password";
+    const off = { cut: !some || secret || fixed, copy: !some || secret, paste: fixed, all: !f || !f.value };
+    const m = $("editMenu");
+    for (const b of m.children) { b.disabled = !!off[b.dataset.e]; b.hidden = !f && b.dataset.e !== "paste"; }
+    m.hidden = false;
+    const at = f && !e.clientX && !e.clientY ? f.getBoundingClientRect() : { left: e.clientX, bottom: e.clientY };      // opened with the keyboard
+    m.style.left = Math.max(4, Math.min(at.left, innerWidth - m.offsetWidth - 4)) + "px";
+    m.style.top = Math.max(4, Math.min(at.bottom, innerHeight - m.offsetHeight - 4)) + "px";
+  });
+  $("editMenu").addEventListener("mousedown", (e) => e.preventDefault());        // the field keeps its selection
+  $("editMenu").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"), f = em.field;
+    if (!b) return;
+    emClose();
+    if (f) f.focus();
+    if (b.dataset.e === "all") f.select();
+    if (b.dataset.e === "cut" || b.dataset.e === "copy") document.execCommand(b.dataset.e);
+    if (b.dataset.e === "paste") {
+      const text = await api.paste_text();
+      if (!text) return;
+      if (!f) { lkNew(text.trim()); return; }
+      f.focus();
+      document.execCommand("insertText", false, f.tagName === "TEXTAREA" ? text : text.replace(/[\r\n]+/g, " ").trim());     // like typing: undo works
+    }
+  });
+  addEventListener("mousedown", (e) => { if (!e.target.closest("#editMenu")) emClose(); }, true);
+  addEventListener("blur", emClose);
+  addEventListener("resize", emClose);
+  addEventListener("scroll", emClose, true);
+  addEventListener("keydown", (e) => {
+    const m = $("editMenu");
+    if (m.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const all = [...m.children].filter((b) => !b.hidden && !b.disabled), n = all.indexOf(document.activeElement);
+      e.preventDefault(); e.stopPropagation();
+      all[n < 0 ? 0 : (n + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus();
+    } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); emClose(); if (em.field) em.field.focus(); }
+    else if (!m.contains(document.activeElement)) emClose();
+  }, true);
+
   // ---------- Saved links ----------
   // show: which links are on screen ("all", "fav", "folder" or "tag", and its name). reading: pages being read now.
   const lk = { links: [], show: ["all"], editing: null, ok: false, cards: localStorage.getItem("bm-links-view") !== "list", pics: {}, reading: new Set() };
