@@ -1,6 +1,6 @@
 """Digimo Toolbox icon in the Mac menu bar (top right, next to the clock).
 
-Mac only; the Windows tray is in tray.py and offers the same menu. Uses AppKit, which
+Mac only; the Windows tray is in desktop/tray.py and offers the same menu. Uses AppKit, which
 pywebview already loads, so nothing extra has to be installed.
 
 Also here: closing the window only hides it, start at login (a LaunchAgent of the current
@@ -19,8 +19,8 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-import lang
-import tools
+from core import lang
+from core import tools
 
 ICON_HEIGHT = 18                 # points; the usual size in the menu bar
 AGENT_ID = "com.digimo.toolbox.login"

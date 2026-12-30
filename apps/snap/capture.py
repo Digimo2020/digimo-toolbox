@@ -176,7 +176,7 @@ def select_area_default(img, notes=False):
     """The select screen for this system. Returns (l, t, r, b), or None when cancelled.
     With notes=True it returns {"box": (l, t, r, b), "overlay": picture or None}."""
     if sys.platform == "win32":
-        import area_win
+        from apps.snap import area_win
         return area_win.select_area_own_thread(img, notes)
     raise OSError("select area is not supported on this system yet")
 

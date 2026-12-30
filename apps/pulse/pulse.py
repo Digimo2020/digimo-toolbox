@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-import engine
+from apps.shift import engine
 
 MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
 WEEK = 7 * 24 * 3600

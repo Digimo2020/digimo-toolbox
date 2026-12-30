@@ -60,6 +60,7 @@ window.BigMoveDemo = function () {
     pdf_logo: async () => ({ id: "s" + Date.now(), ratio: 3, preview: "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='300' height='100'><rect width='300' height='100' rx='16' fill='#097b6d'/><circle cx='50' cy='50' r='24' fill='#fff'/><rect x='92' y='38' width='170' height='24' rx='12' fill='#fff'/></svg>") }),
     pdf_sign: async (url) => ({ id: "s" + Date.now(), ratio: 960 / 360, preview: url }),
     pdf_save: async (o) => { await new Promise((r) => setTimeout(r, 300)); return { original: o.what === "save", path: "C:/Users/me/Documents/offer-edited.pdf", name: o.what === "split" ? "offer-pages" : o.what === "extract" ? "offer-extract.pdf" : "offer-edited.pdf", count: o.pages.length, before_text: "18.4 MB", after_text: "3.1 MB" }; },
+    pdf_turn: async (i, d) => ({ w: d % 180 ? 842 : 595, h: d % 180 ? 595 : 842 }),
     pdf_fields: async (i) => i ? [] : DEMO_FORM.map(([name, kind, y], n) => ({ name, tip: "", kind, value: "", lines: false, max: 0, on: "/Yes",
       box: kind === "check" ? [60 / 595, y / 842, 16 / 595, 16 / 842] : [200 / 595, y / 842, 335 / 595, 22 / 842] })),
     pdf_line: async (i, x, y) => Math.abs(y - 100 / 842) < 0.03 ? { text: "Registration", x: 60 / 595, y: 108 / 842, size: 26, box: [60 / 595, 84 / 842, 145 / 595, 30 / 842], at: [0.2, 100 / 842], color: "#1f2937", font: "sans", bold: true, italic: false } : null,

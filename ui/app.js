@@ -1579,7 +1579,7 @@
   function pdLoad(r) {
     if (!r) return;
     if (r.error) { pdNote(r.error, true); return; }
-    Object.assign(pd, { info: r, pages: r.pages.map((s, i) => ({ i, w: s.w, h: s.h, tick: false, gone: false })), cur: 0, undo: [], items: [], values: {}, filled: {}, on: null, field: null, saved: false });
+    Object.assign(pd, { info: r, pages: r.pages.map((s, i) => ({ i, w: s.w, h: s.h, tick: false, gone: false, turn: 0 })), cur: 0, undo: [], items: [], values: {}, filled: {}, on: null, field: null, saved: false });
     $("pdfFields").innerHTML = "";                       // the boxes of the PDF that was open before
     pd.sampleWho = !!r.sample && !st.items.some((i) => i.value.trim());
     pd.zoom = 0;
@@ -1615,8 +1615,9 @@
     $("pdfUndo").disabled = !pd.undo.length;
     $("pdfDelete").disabled = pd.busy || pdPicked().length >= left.length;
     $("pdfSplit").disabled = pd.busy || left.length < 2;
-    $("pdfSave").disabled = pd.busy || (!pd.saved && !pd.level && !pd.items.length && !Object.keys(pd.values).length && left.length === pd.pages.length);
+    $("pdfSave").disabled = pd.busy || (!pd.saved && !pd.level && !pd.pages.some((p) => p.turn) && !pd.items.length && !Object.keys(pd.values).length && left.length === pd.pages.length);
     for (const id of ["pdfExport", "pdfExtract"]) $(id).disabled = pd.busy;
+    document.querySelectorAll("[data-turn]").forEach((b) => { b.disabled = pd.busy; });
     $("pdfInfo").textContent = pd.info ? `${pd.info.name} · ${pd.info.bytes_text}` : "";
   }
   async function pdShow(i) {
@@ -1714,7 +1715,7 @@
     const p = pd.pages[pd.cur];
     if (s.kind === "text") { s.x = clampN(s.x, 0, 0.98); s.y = clampN(s.y, s.size * 0.7 / p.h, 1); return; }
     if (s.kind === "pen") { s.w = clampN(s.w, 0.001, 1); s.h = clampN(s.h, 0.001, 1); }
-    else if (s.kind === "mark") { s.w = clampN(s.w, 0.005, 1); s.h = clampN(s.h, 0.003, 1); } else {
+    else if (s.kind === "mark" || s.kind === "erase") { s.w = clampN(s.w, 0.005, 1); s.h = clampN(s.h, 0.003, 1); } else {
       s.w = clampN(s.w, 0.03, Math.min(1, s.ratio * p.h / p.w)); s.h = s.w * p.w / s.ratio / p.h;
     }
     s.x = clampN(s.x, 0, 1 - s.w); s.y = clampN(s.y, 0, Math.max(0, 1 - s.h));
@@ -1728,13 +1729,13 @@
       return;
     }
     st.top = s.y * 100 + "%"; st.width = s.w * 100 + "%";
-    if (s.kind === "mark") { st.height = s.h * 100 + "%"; st.background = s.color; }
+    if (s.kind === "mark" || s.kind === "erase") { st.height = s.h * 100 + "%"; st.background = s.color; }
     if (s.kind === "pen") { st.height = s.h * 100 + "%"; st.stroke = s.color; el.querySelector("path").style.strokeWidth = s.size * pdScale() + "px"; }
   }
-  // The line of a drawing: through the middles, bent by the points. pdftool.py draws the same one.
+  // The line of a drawing: through the middles, bent by the points. apps/folio/pdftool.py draws the same one.
   const penPath = (pts) => `M${pts[0]}` + pts.slice(1, -1).map((p, n) => `Q${p} ${(p[0] + pts[n + 2][0]) / 2},${(p[1] + pts[n + 2][1]) / 2}`).join("") + `L${pts[pts.length - 1]}`;
   const penInk = (pts) => `<svg class="ink" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="${penPath(pts)}"/><path class="hit" d="${penPath(pts)}"/></svg>`;
-  const NAMES = { image: "Picture", text: "Text", mark: "Highlight", pen: "Drawing" };
+  const NAMES = { image: "Picture", text: "Text", mark: "Highlight", erase: "White-out", pen: "Drawing" };
   function pdPaint() {
     const box = $("pdfStamps");
     box.innerHTML = "";
@@ -1778,7 +1779,7 @@
     pdMark();
   }
   const HINTS = { "": "Drag things to move them.", zoom: "Click to zoom in, Shift-click to zoom out.", text: "Click on the page and type.",
-    edit: "Click a line to change it.", mark: "Click a line, or drag a box.", pen: "Draw on the page." };
+    edit: "Click a line to change it.", mark: "Click a line, or drag a box.", erase: "Drag a box over what to hide. It covers, it does not remove.", pen: "Draw on the page." };
   function pdMode(mode) {
     pd.mode = mode; $("pdfPage").dataset.mode = mode;
     $("pdfTools").querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
@@ -1847,19 +1848,20 @@
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   }
   function pdDraw(e) {                       // the highlighter: drag a box, or click a line of text
-    const from = pdAt(e), page = pd.cur, el = document.createElement("div"), color = LOOK.mark.color;
+    const kind = pd.mode, from = pdAt(e), page = pd.cur, el = document.createElement("div"), color = kind === "erase" ? "#ffffff" : LOOK.mark.color;
     const box = (p) => ({ x: Math.min(from.x, p.x), y: Math.min(from.y, p.y), w: Math.abs(p.x - from.x), h: Math.abs(p.y - from.y) });
-    el.className = "stamp mark draft"; $("pdfStamps").append(el);
-    pdDrag(e, (m) => pdStyle(el, { kind: "mark", color, ...box(pdAt(m)) }), async (u) => {
+    el.className = `stamp ${kind} draft`; $("pdfStamps").append(el);
+    pdDrag(e, (m) => pdStyle(el, { kind, color, ...box(pdAt(m)) }), async (u) => {
       el.remove();
       let b = box(pdAt(u));
       if (b.w < 0.01 && b.h < 0.01) {
+        if (kind === "erase") return;
         const r = await api.pdf_line(page, from.x, from.y);
         if (!r || r.error || page !== pd.cur) return;
         b = { x: r.box[0], y: r.box[1], w: r.box[2], h: r.box[3] };
       }
-      pdPut({ kind: "mark", color, ...b });
-      if (pd.mode === "mark") pdSelect(null);      // ready for the next one
+      pdPut({ kind, color, ...b });
+      if (pd.mode === kind) pdSelect(null);      // ready for the next one
     });
   }
   function pdPen(e) {                        // draw by hand; every line is one thing
@@ -1891,7 +1893,7 @@
     if (pd.mode && onPage) {
       e.preventDefault();
       const at = pdAt(e);
-      if (pd.mode === "mark") pdDraw(e);
+      if (pd.mode === "mark" || pd.mode === "erase") pdDraw(e);
       else if (pd.mode === "pen") pdPen(e);
       else if (pd.mode === "zoom") pdZoom(pdZoomNow() * (e.shiftKey || e.altKey ? 1 / 1.5 : 1.5), { x: e.clientX, y: e.clientY });
       else if (pd.mode === "edit") pdEdit(at);
@@ -1960,7 +1962,7 @@
     for (const s of pd.items) {
       const { kind, page, x, y, w, h, color, size, pts } = s;
       if (kind === "image") out.push({ kind, id: s.pic, page, x, y, w });
-      else if (kind === "mark") out.push({ kind, page, x, y, w, h, color });
+      else if (kind === "mark" || kind === "erase") out.push({ kind, page, x, y, w, h, color });
       else if (kind === "pen") out.push({ kind, page, x, y, w, h, color, size, pts });
       else if (!s.text.trim()) continue;
       else if (PLAIN.test(s.text)) out.push({ kind, page, x, y, color, size: s.size, text: s.text, font: s.font, bold: !!s.bold, italic: !!s.italic });
@@ -2150,6 +2152,34 @@
   $("pdfThumbs").addEventListener("click", (e) => { const b = e.target.closest(".bin"); if (b) pdLeaveOut([pd.pages[+b.parentNode.dataset.i]]); });
   $("pdfThumbs").addEventListener("click", (e) => { const b = e.target.closest(".view-page"); if (b) { pd.on = null; pdShow(+b.parentNode.dataset.i); } });
   $("pdfThumbs").addEventListener("change", (e) => { pd.pages[+e.target.closest(".thumb").dataset.i].tick = e.target.checked; pdMark(); });
+  // Turning a page takes what is on it along. Pictures and new text stay upright at their new spot;
+  // highlights and drawings turn with the page.
+  function pdSpin(s, d, p) {
+    const spot = (x, y) => d === 90 ? [1 - y, x] : d === 180 ? [1 - x, 1 - y] : [y, 1 - x];
+    if (s.kind === "text") { [s.x, s.y] = spot(s.x, s.y); return; }
+    const [ax, ay] = spot(s.x, s.y), [bx, by] = spot(s.x + s.w, s.y + s.h);
+    if (s.kind === "image") { s.x = (ax + bx - s.w) / 2; s.y = (ay + by - s.h) / 2; return; }
+    Object.assign(s, { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) });
+    if (s.kind === "pen") s.pts = s.pts.map(([x, y]) => spot(x, y));
+  }
+  async function pdTurn(pages, d) {
+    for (const p of pages) {
+      const r = await api.pdf_turn(p.i, d);
+      if (r.error) { pdNote(r.error, true); break; }
+      Object.assign(p, { w: r.w, h: r.h, turn: (p.turn + d) % 360, thumb: null, fields: null });
+      for (const s of pd.items) if (s.page === p.i) pdSpin(s, d, p);
+    }
+    $("pdfFields").innerHTML = "";                       // boxes of the old direction, gone before the page is fitted
+    pdThumbs(); await pdShow(pd.cur);
+  }
+  document.querySelectorAll("[data-turn]").forEach((b) => b.onclick = async () => {
+    if (pd.busy || !pd.info) return;
+    const pages = pdPicked(), d = +b.dataset.turn;
+    if (pages.some((p) => pd.items.some((s) => s.edit && s.page === p.i))) { pdNote("Undo your text changes on this page before turning it.", true); return; }
+    pd.busy = true; pdMark();
+    try { await pdTurn(pages, d); pd.undo.push(() => pdTurn(pages, 360 - d)); }
+    finally { pd.busy = false; pdMark(); }
+  });
   $("pdfDelete").onclick = () => pdLeaveOut(pdPicked());
   $("pdfUndo").onclick = () => { const back = pd.undo.pop(); if (back) back(); pdMark(); };
   $("pdfLevel").addEventListener("click", (e) => {

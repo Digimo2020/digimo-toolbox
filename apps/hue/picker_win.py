@@ -5,9 +5,9 @@ right-click cancels.
 
 Same building blocks as area_win (WinForms through pythonnet). No hotkeys, nothing global.
 """
-import area_win
-import lang
-from area_win import _per_monitor_dpi, _restore_dpi, to_bitmap, virtual_screen_origin
+from apps.snap import area_win
+from core import lang
+from apps.snap.area_win import _per_monitor_dpi, _restore_dpi, to_bitmap, virtual_screen_origin
 
 from System.Drawing import (Brushes, Color, Font, FontStyle, GraphicsUnit, Pen,  # noqa: E402
                             Point, Rectangle, SolidBrush)

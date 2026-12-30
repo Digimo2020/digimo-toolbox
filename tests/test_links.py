@@ -10,8 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PIL import Image
 
 import bigmove
-import lang
-import links
+from core import lang
+from apps.hub import links
 
 
 class LinksTest(unittest.TestCase):

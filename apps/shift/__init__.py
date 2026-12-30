@@ -1,0 +1,1 @@
+"""Shift: copy and move."""

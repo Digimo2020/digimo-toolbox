@@ -9,8 +9,8 @@ Also here: closing the window only hides it to the tray, the app starts with Win
 import sys
 import webbrowser
 
-import lang
-import tools
+from core import lang
+from core import tools
 
 
 def supported():
