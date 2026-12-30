@@ -6,7 +6,7 @@
 
 **Nine small tools for everyday work on Windows and Mac: move files, take screen pictures, pick colors, change pictures, work on PDFs, fill in forms, keep media and links together, and check the computer.**
 
-### ⬇ [Download for Windows (DigimoToolbox-1.1.9.exe)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.1.9/DigimoToolbox-1.1.9.exe) &nbsp;·&nbsp; ⬇ [Download for Mac (DigimoToolbox-Mac-1.1.9.zip)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.1.9/DigimoToolbox-Mac-1.1.9.zip)
+### ⬇ [Download for Windows (DigimoToolbox-1.2.2.exe)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-1.2.2.exe) &nbsp;·&nbsp; ⬇ [Download for Mac (DigimoToolbox-Mac-1.2.2.zip)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-Mac-1.2.2.zip)
 
 | App | What it does | Helpful for |
 |---|---|---|
@@ -33,8 +33,8 @@ These links give the newest version; the version number is in the file name, so 
 
 | System | File | How to start |
 |---|---|---|
-| Windows 10 / 11 | [`DigimoToolbox-1.1.9.exe`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.1.9/DigimoToolbox-1.1.9.exe) | Double-click it. Nothing to install. |
-| Mac (Apple Silicon: M1 or newer) | [`DigimoToolbox-Mac-1.1.9.zip`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.1.9/DigimoToolbox-Mac-1.1.9.zip) | Unzip, then drag `Digimo Toolbox.app` into Applications. |
+| Windows 10 / 11 | [`DigimoToolbox-1.2.2.exe`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-1.2.2.exe) | Double-click it. Nothing to install. |
+| Mac (Apple Silicon: M1 or newer) | [`DigimoToolbox-Mac-1.2.2.zip`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-Mac-1.2.2.zip) | Unzip, then drag `Digimo Toolbox.app` into Applications. |
 
 The apps are not signed with a paid developer certificate, so the first start shows a warning:
 
@@ -186,18 +186,21 @@ Digimo Toolbox is made by **Kazi Fahim** at Digimo.
 
 | Part | What it does |
 |---|---|
-| `engine.py` | All copying and moving. Plain Python, no window code. |
+| `apps/shift/engine.py` | All copying and moving. Plain Python, no window code. |
+| `apps/snap/`, `apps/hue/`, `apps/morph/` | Snap, Hue and Morph, one folder each. |
+| `core/`, `desktop/` | Shared settings and languages; the Windows tray and Mac menu bar. |
 | `bigmove.py` | Opens the window ([pywebview](https://pywebview.flowrl.com/)) and connects it to the engine. |
-| `pdftool.py` | Folio: draws pages with [pdfium](https://github.com/pypdfium2-team/pypdfium2), writes new files with [pypdf](https://github.com/py-pdf/pypdf). |
-| `stash.py` | Stash: the profiles with saved details, in `stash.json` next to the settings. |
-| `links.py` | Hub: the saved links, in `links.json` next to the settings, and reading the title and picture of a page. Pictures are in `link-pictures`. Addresses inside the user's own network are never read. |
-| `pulse.py` | Pulse: reads the computer and its drives, tests their speed, finds old temporary files and duplicates, and moves what you choose to the Trash. |
-| `account.py` | Signing in with Digimo Mail for the chat: a code, a yes in the browser, and a token that opens the chat only. |
-| `media.py` | Depot: the media library, an ordinary folder. |
+| `apps/folio/pdftool.py` | Folio: draws pages with [pdfium](https://github.com/pypdfium2-team/pypdfium2), writes new files with [pypdf](https://github.com/py-pdf/pypdf). |
+| `apps/stash/stash.py` | Stash: the profiles with saved details, in `stash.json` next to the settings. |
+| `apps/hub/links.py` | Hub: the saved links, in `links.json` next to the settings, and reading the title and picture of a page. Pictures are in `link-pictures`. Addresses inside the user's own network are never read. |
+| `apps/pulse/pulse.py` | Pulse: reads the computer and its drives, tests their speed, finds old temporary files and duplicates, and moves what you choose to the Trash. |
+| `apps/pulse/net.py` | The internet part of Pulse: speed, amount used, programs and the speed test. |
+| `apps/chat/account.py` | Signing in with Digimo Mail for the chat: a code, a yes in the browser, and a token that opens the chat only. |
+| `apps/depot/media.py` | Depot: the media library, an ordinary folder. |
 | `ui/sample-form.pdf` | The practice form. `tests/make_sample_form.py` makes it. |
 | `user-docs/GUIDE.md` | The guide for the people who use the app. |
-| `tools.py` | The names and icons of the apps, and the maker's links, for the tray and menu bar. |
-| `ui/pt.js`, `ui/lang.js`, `lang.py` | The two languages. The app is written in English; `pt.js` is the one list with the Portuguese, `lang.js` shows it in the window and `lang.py` in the menus and notes. A new text needs a line in `pt.js` (a test checks most of them). |
+| `core/tools.py` | The names and icons of the apps, and the maker's links, for the tray and menu bar. |
+| `ui/pt.js`, `ui/lang.js`, `core/lang.py` | The two languages. The app is written in English; `pt.js` is the one list with the Portuguese, `lang.js` shows it in the window and `core/lang.py` in the menus and notes. A new text needs a line in `pt.js` (a test checks most of them). |
 | `ui/index.html`, `ui/style.css`, `ui/app.js` | The window: layout, look and animation. |
 | `ui/demo.js` | A fake transfer for previewing the design in a browser (`ui/index.html?demo`). The app never uses it; the screenshots above were taken with it. |
 | `tests/` | The tests of all the tools: `python -m unittest discover tests` |

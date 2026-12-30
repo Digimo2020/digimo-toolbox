@@ -7,7 +7,7 @@ import filecmp
 import os
 import shutil
 
-import capture
+from apps.snap import capture
 
 FOLDER_NAME = "Digimo Toolbox Media"
 KINDS = {

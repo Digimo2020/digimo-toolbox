@@ -1,0 +1,1 @@
+"""Hue: pick a color."""

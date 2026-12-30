@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import annotate  # noqa: E402
+from apps.snap import annotate  # noqa: E402
 
 
 class AnnotateTest(unittest.TestCase):

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 @unittest.skipUnless(sys.platform == "win32", "the notes screen is Windows only")
 class PainterTest(unittest.TestCase):
     def render(self, shapes, size=(200, 120), clip=(0, 0, 200, 120)):
-        import area_win
+        from apps.snap import area_win
         from System.Drawing import Bitmap, Color, Graphics
         from System.Drawing.Imaging import PixelFormat
         painter = area_win.Painter()
@@ -62,7 +62,7 @@ class PainterTest(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "win32", "the notes screen is Windows only")
 class MoveToolTest(unittest.TestCase):
     def test_drag_moves_a_note_and_undo_puts_it_back(self):
-        import area_win
+        from apps.snap import area_win
         from PIL import Image
         from System.Windows.Forms import MouseButtons, MouseEventArgs
         sel = area_win.AreaSelector(Image.new("RGB", (400, 300)), 0, 0, edit=True)
@@ -85,8 +85,8 @@ class MoveToolTest(unittest.TestCase):
             sel.free()
 
     def test_menu_icons_are_drawn(self):
-        import tools
-        import tray
+        from core import tools
+        from desktop import tray
         for t in tools.TOOLS:
             bmp = tray.symbol_image(t[4])
             if bmp is not None:
@@ -105,7 +105,7 @@ class EditNotesTest(unittest.TestCase):
     """Drives the real notes editor with fake mouse and key events (no window is shown)."""
 
     def setUp(self):
-        import area_win
+        from apps.snap import area_win
         from PIL import Image
         self.aw = area_win
         self.sel = area_win.AreaSelector(Image.new("RGB", (400, 300), (90, 90, 90)), 0, 0, edit=True)

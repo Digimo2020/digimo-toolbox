@@ -9,10 +9,10 @@ from html.parser import HTMLParser
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import annotate  # noqa: E402
-import lang      # noqa: E402
-import settings  # noqa: E402
-import tools     # noqa: E402
+from apps.snap import annotate  # noqa: E402
+from core import lang      # noqa: E402
+from core import settings  # noqa: E402
+from core import tools     # noqa: E402
 
 # the same in both languages: names, file types and signs
 SAME = {"Digimo Toolbox", "PDF", "PNG", "JPG", "WebP", "https://", "PT", "EN", "Português", "English", "0 B"} | {t[1] for t in tools.TOOLS}
@@ -55,7 +55,8 @@ class LangTest(unittest.TestCase):
         inner = ("clone not allowed", "not a list of links", "no profiles", "not a list of profiles",
                  "not a web page", "not on the open internet")   # never shown
         texts = set()
-        for file in glob.glob(os.path.join(ROOT, "[a-z]*.py")):
+        sources = [p for folder in ("", "apps/*", "core", "desktop") for p in glob.glob(os.path.join(ROOT, folder, "[a-z]*.py"))]
+        for file in sources:
             with open(file, encoding="utf-8") as f:
                 code = f.read()
             for m in re.finditer(r'(?:raise \w+\(|"error": |^        return )"([^"\n]{12,})"(?=[)}\n ])', code, re.M):
@@ -66,7 +67,7 @@ class LangTest(unittest.TestCase):
 
     def test_menus_and_note_tools_have_portuguese(self):
         texts = {t[2] for t in tools.TOOLS} | {label for _, label in annotate.TOOLS} | {name for name, _ in annotate.PALETTE}
-        for file in ("tray.py", "tray_mac.py"):
+        for file in ("desktop/tray.py", "desktop/tray_mac.py"):
             with open(os.path.join(ROOT, file), encoding="utf-8") as f:
                 texts |= set(re.findall(r'(?:item|heading)\("([^"]+)"', f.read()))
         self.assertEqual(self.missing(texts), [])

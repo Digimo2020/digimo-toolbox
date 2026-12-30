@@ -18,8 +18,8 @@ import clr  # noqa: F401  (pythonnet: loads .NET)
 clr.AddReference("System.Windows.Forms")
 clr.AddReference("System.Drawing")
 
-import annotate                                                       # noqa: E402
-import lang                                                           # noqa: E402
+from apps.snap import annotate                                                       # noqa: E402
+from core import lang                                                           # noqa: E402
 from System import Array                                              # noqa: E402
 from System.Drawing import (Bitmap, Brushes, Color, Font, FontStyle,  # noqa: E402
                             Graphics, GraphicsUnit, Pen, PointF, Rectangle, SolidBrush,

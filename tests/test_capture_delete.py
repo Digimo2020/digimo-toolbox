@@ -7,7 +7,7 @@ import unittest
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import capture  # noqa: E402
+from apps.snap import capture  # noqa: E402
 
 
 class TrashTest(unittest.TestCase):
