@@ -33,7 +33,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.2.2"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.3"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -893,7 +893,18 @@ class Api:
     def pulse_computer(self):
         got = pulse.computer()
         self._pulse_links = dict(got["links"])
-        return dict(got, links=list(self._pulse_links))
+        help_ = got.get("help") or {"rows": {}, "tips": []}
+
+        def named(links):                                  # the page goes by a number; the web page never holds the address
+            out = []
+            for name, address in links:
+                key = "h%d" % len(self._pulse_links)
+                self._pulse_links[key] = address
+                out.append([name, key])
+            return out
+        rows = {k: named(v) for k, v in help_["rows"].items()}
+        tips = [dict(t, links=named(t["links"])) for t in help_["tips"]]
+        return dict(got, links=[n for n, _ in got["links"]], help={"rows": rows, "tips": tips})
 
     def pulse_link(self, name):
         address = self._pulse_links.get(name)

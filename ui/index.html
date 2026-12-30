@@ -528,7 +528,7 @@
        <div><b>Temporary</b><span class="muted">Files that have not changed for a week</span><button class="btn" id="plScan">Search</button></div>
        <div><b>Duplicates</b><span class="muted">Files with exactly the same content</span><button class="btn" id="plTwins"><svg><use href="#i-folder"/></svg>Folder</button></div>
       </div>
-      <div class="card pl-run" id="plRun" hidden><span class="pill wait">Searching…</span><span class="num" id="plRunText"></span><button class="btn" id="plStop">Stop</button></div>
+      <div class="card pl-run" id="plRun" hidden><div class="pl-fig" data-fig="sieve" data-play="1" aria-label="Sieves that shake while the search runs"></div><div class="pl-run-text"><span class="pl-wait">Searching…</span><span class="num" id="plRunText"></span><span class="pl-sweep"></span></div><button class="btn" id="plStop">Stop</button></div>
       <div class="pl-stack" id="plResult"></div>
      </div>
      <div class="foot" data-for="computer"><span class="stash-safe">Nothing is sent. Serial numbers are left out.</span><button class="primary" id="plCopy" disabled title="Copy the whole list, ready to paste"><svg><use href="#i-copy"/></svg>Copy</button></div>
@@ -567,6 +567,7 @@
 </footer>
 
 <script src="demo.js"></script>
+<script src="hairline.js"></script>
 <script src="pt.js"></script>
 <script src="lang.js"></script>
 <script src="app.js"></script>

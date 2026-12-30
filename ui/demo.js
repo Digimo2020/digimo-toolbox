@@ -62,8 +62,25 @@ window.BigMoveDemo = function () {
     stash_load: async () => window.__stash || (window.__stash = { current: 0, starters: ["Name", "Phone", "Email"], profiles: [["Personal", "Ana Exemplo", "ana@example.com"], ["Studio", "Exemplo Lda", "studio@example.com"], ["Rui", "Rui Exemplo", "rui@example.com"]].map(([name, full, mail]) => ({ name, items: [["Name", full], ["Birthday", "01/01/1990"], ["Phone", "+000 000 000 000"], ["Email", mail], ["Address", "Rua do Exemplo 1\nLisboa"], ["Company", "Exemplo Lda"], ["Website", "www.example.com"], ["Blog", "blog.example.com"]].map(([label, value]) => ({ label, value })) })) }),
     stash_save: async () => ({}),
     account_state: async () => null,
-    pulse_computer: async () => ({ groups: [{ title: "Computer", rows: [["Model", "ASUS · PRIME Z690-P"], ["System", "Windows 11 Pro · 26100"]] }, { title: "Hardware", rows: [["Processor", "Intel Core i7-12700K · 12 cores"], ["Memory", "32 GB · 5200 MHz · 2 of 4 slots"], ["Graphics", "NVIDIA GeForce RTX 3070"]] }, { title: "Drivers", rows: [["Problem", "Unknown device"]] }], links: ["Update", "Windows 11", "ASUS", "NVIDIA", "Intel"] }),
-    pulse_drives: async () => [{ name: "C:", path: "C:/", total: 1e12, free: 3e11, used: 7e11, model: "Samsung SSD 980", kind: "SSD", health: "good", wear: 6, temperature: 38, hours: 1317, errors: 0 }, { name: "D:", path: "D:/", total: 2e12, free: 1e11, used: 1.9e12, model: "WDC WD20EZRZ", kind: "Hard drive", health: "bad", wear: null, temperature: 44, hours: 41200, errors: 12 }],
+    pulse_computer: async () => ({ groups: [{ title: "Computer", rows: [["Model", "ASUS · System Product Name"], ["System", "Microsoft Windows 11 Pro · 26300 · 64-bit"], ["BIOS", "American Megatrends Inc. · 2802 · 2023-09-11"]] }, { title: "Hardware", rows: [["Processor", "12th Gen Intel Core i7-12700F · 12 cores"], ["Memory", "64 GB · 4000 MHz · 4 of 4 slots"], ["Graphics", "NVIDIA GeForce RTX 4090"], ["Mainboard", "ASUSTeK COMPUTER INC. · ROG STRIX B660-G GAMING WIFI"]] }, { title: "Drivers", rows: [["Graphics", "NVIDIA GeForce RTX 4090 · 32.0.16.1088 · 2026-07-22"], ["Problem", "SM Bus Controller · 8086:7AA3"], ["Problem", "PCI Device · 8086:7ACE"]] }],
+      links: ["Update", "Windows 11", "ASUS", "NVIDIA", "Intel"],
+      help: { rows: { "Mainboard|ASUSTeK COMPUTER INC. · ROG STRIX B660-G GAMING WIFI": [["ASUS support", "h1"]], "Graphics|NVIDIA GeForce RTX 4090": [["NVIDIA drivers", "h2"]], "Graphics|NVIDIA GeForce RTX 4090 · 32.0.16.1088 · 2026-07-22": [["NVIDIA drivers", "h2"]],
+        "Problem|SM Bus Controller · 8086:7AA3": [["Identify", "h3"], ["Intel drivers", "h4"]], "Problem|PCI Device · 8086:7ACE": [["Identify", "h3"], ["Intel drivers", "h4"]] },
+        tips: [{ id: "missing", n: 6, links: [["ASUS support", "h1"], ["Intel drivers", "h4"], ["Windows Update", "h5"]] }, { id: "bios", months: 40, links: [["ASUS support", "h1"]] }] } }),
+    pulse_drives: async () => [
+      { name: "C:", path: "C:/", total: 999163949056, free: 269e9, used: 730e9, model: "Samsung SSD 980 PRO 1TB", kind: "SSD", health: "good", wear: 6, temperature: 38, hours: 1317, errors: 0, disk: 0, bus: "NVMe", style: "GPT", firmware: "5B2QGXA7", system: false, problems: null,
+        parts: [{ letter: "", size: 16777216, kind: "Reserved", label: "", fs: "" }, { letter: "C", size: 999163953152, kind: "Data", label: "Windows", fs: "NTFS" }, { letter: "", size: 1021313024, kind: "Recovery", label: "", fs: "NTFS" }] },
+      { name: "D:", path: "D:/", total: 2000276156416, free: 444e9, used: 1556e9, model: "WD_BLACK SN770 2TB", kind: "SSD", health: "watch", wear: null, temperature: null, hours: null, errors: null, disk: 1, bus: "NVMe", style: "GPT", firmware: "731100WD", system: true, problems: { count: 392, last: "2026-12-26T18:40:49" },
+        parts: [{ letter: "", size: 16759808, kind: "Reserved", label: "", fs: "" }, { letter: "D", size: 2000276160512, kind: "Data", label: "2TB TLG", fs: "NTFS" }, { letter: "", size: 104857600, kind: "Boot files", label: "", fs: "FAT32" }] },
+      { name: "E:", path: "E:/", total: 2000347463680, free: 1170e9, used: 830e9, model: "WD Elements 10B8", kind: "Hard drive", health: "good", wear: null, temperature: null, hours: null, errors: null, disk: 2, bus: "USB", style: "MBR", firmware: "1012", system: false, problems: null,
+        parts: [{ letter: "E", size: 2000364240896, kind: "Data", label: "WD", fs: "exFAT" }] },
+      { name: "G:", path: "G:/", total: 999163949056, free: 255e9, used: 744e9, model: "", kind: "", health: "" }],
+    pulse_scan: async () => { window.__plT = Date.now(); },
+    pulse_status: async () => {
+      const t = Date.now() - (window.__plT || 0), done = t > 5000;
+      return { files: Math.min(t * 3, 14210) | 0, bytes: Math.min(t * 9e4, 4.2e8) | 0, done, more: 0, error: "", found: done ? [{ name: "Caches", bytes: 3.1e8 }, { name: "Logs", bytes: 6.4e7 }, { name: "Temporary", bytes: 4.4e7 }] : null };
+    },
+    pulse_clean: async (names) => ({ moved: names.length, bytes: 1.2e8, kept: 0 }),
     pulse_speed: async () => ({ write: 4.3e8, read: 1.1e9 }),
     pdf_sample: async () => ({ ...demoPdf(), name: "Sample form.pdf", sample: true }),
     pdf_restore: async () => null,

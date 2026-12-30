@@ -3,6 +3,7 @@
 Everything is read on this computer and stays there. Serial numbers are never read, so the list is
 safe to send to someone. Nothing is deleted for good: what is cleaned goes to the Trash or Recycle Bin.
 """
+import datetime
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import uuid
 
 import engine
@@ -27,12 +29,12 @@ def _run(command, timeout=60):
     return subprocess.run(command, capture_output=True, timeout=timeout, **hidden).stdout
 
 
-def _powershell(script):
+def _powershell(script, timeout=60):
     """The answer of a small script as Python data, or {} when Windows gives none."""
     script = ("$ErrorActionPreference='SilentlyContinue'; $ProgressPreference='SilentlyContinue'; "
               "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script)
     try:
-        return json.loads(_run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script]).decode("utf-8", "replace") or "{}")
+        return json.loads(_run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], timeout).decode("utf-8", "replace") or "{}")
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
 
@@ -56,9 +58,11 @@ def _gb(count):
 # ---------- the computer ----------
 def computer():
     """{"groups": [{"title", "rows": [[label, value], ...]}, ...], "links": [name, ...]}"""
-    groups, links = (_mac_computer if MAC else _windows_computer if WINDOWS else lambda: ([], []))()
+    got = (_mac_computer if MAC else _windows_computer if WINDOWS else lambda: ([], []))()
+    groups, links = got[:2]
     groups = [{"title": title, "rows": [[label, value] for label, value in rows if value]} for title, rows in groups]
-    return {"groups": [g for g in groups if g["rows"]], "links": [[name, address] for name, address in links]}
+    return {"groups": [g for g in groups if g["rows"]], "links": [[name, address] for name, address in links],
+            "help": got[2] if len(got) > 2 else {"rows": {}, "tips": []}}
 
 
 def _mac_computer():
@@ -103,7 +107,7 @@ $day=@{n='Day';e={if($_.DriverDate){$_.DriverDate.ToString('yyyy-MM-dd')}}}
  os=C Win32_OperatingSystem|select Caption,BuildNumber,OSArchitecture
  battery=@(C Win32_Battery|select EstimatedChargeRemaining)
  chipset=@(C Win32_PnPEntity|?{$_.Name -match 'chipset'}|select -First 1 -Expand Name)
- trouble=@(C Win32_PnPEntity|?{$_.ConfigManagerErrorCode -gt 0 -and $_.ConfigManagerErrorCode -ne 22 -and $_.ConfigManagerErrorCode -ne 45}|select -First 20 -Expand Name)
+ trouble=@(C Win32_PnPEntity|?{$_.ConfigManagerErrorCode -gt 0 -and $_.ConfigManagerErrorCode -ne 22 -and $_.ConfigManagerErrorCode -ne 45}|select -First 20 Name,ConfigManagerErrorCode,@{n='HW';e={$_.HardwareID|select -First 1}})
  drivers=@(C Win32_PnPSignedDriver|?{$_.DeviceClass -in 'NET','MEDIA','BLUETOOTH' -and $_.DriverProviderName -ne 'Microsoft' -and $_.DeviceName}|select DeviceName,DriverVersion,$day)
 }|ConvertTo-Json -Depth 4 -Compress
 """
@@ -119,7 +123,23 @@ CHIPS = [("nvidia", "NVIDIA", "https://www.nvidia.com/en-us/drivers/"), ("\\bamd
 
 
 def _windows_computer():
-    return windows_parts(_powershell(WINDOWS_SCRIPT))
+    d = _powershell(WINDOWS_SCRIPT)
+    return windows_parts(d) + (windows_help(d),)
+
+
+def _ids(hw):
+    """("PCI", "8086", "7ACE") from PCI\\VEN_8086&DEV_7ACE&SUBSYS_...; empty strings when the id is of another kind."""
+    m = re.match(r"(PCI|USB)\\(?:VEN|VID)_([0-9A-F]{4})&(?:DEV|PID)_([0-9A-F]{4})", str(hw or ""), re.I)
+    return (m.group(1).upper(), m.group(2).upper(), m.group(3).upper()) if m else ("", "", "")
+
+
+def _trouble(item):
+    """"PCI Device · 8086:7ACE": the name Windows gives, and the numbers that tell what it really is."""
+    if not isinstance(item, dict):
+        return _text(item)
+    bus, vendor, device = _ids(item.get("HW"))
+    acpi = re.match(r"ACPI\\VEN_(\w+)&DEV_(\w+)", str(item.get("HW") or ""))
+    return _join(item.get("Name") or "Unknown device", "%s:%s" % (vendor, device) if vendor else "".join(acpi.groups()) if acpi else _text(item.get("HW")).split("\\")[-1])
 
 
 def windows_parts(d):
@@ -138,7 +158,7 @@ def windows_parts(d):
     hard += [("Battery", "%s%% charged" % b["EstimatedChargeRemaining"]) for b in _many(d.get("battery")) if b.get("EstimatedChargeRemaining")]
     drivers = [("Graphics", _join(g.get("Name"), g.get("DriverVersion"), g.get("Day"))) for g in _many(d.get("gpu")) if g.get("DriverVersion")]
     drivers += [("Device", _join(v.get("DeviceName"), v.get("DriverVersion"), v.get("Day"))) for v in _many(d.get("drivers"))[:12]]
-    drivers += [("Problem", _text(name)) for name in _many(d.get("trouble"))]
+    drivers += [("Problem", _trouble(t)) for t in _many(d.get("trouble"))]
     parts = [("Computer", [("Model", _join(system.get("Manufacturer"), system.get("Model"))),
                            ("System", _join(windows.get("Caption"), windows.get("BuildNumber"), windows.get("OSArchitecture"))),
                            ("BIOS", _join(bios.get("Manufacturer"), bios.get("SMBIOSBIOSVersion"), bios.get("Day")))]),
@@ -151,27 +171,114 @@ def windows_parts(d):
     return parts, links
 
 
+# ---------- where to go for drivers ----------
+SITES = {"Dell": "dell.com", "HP": "support.hp.com", "Lenovo": "pcsupport.lenovo.com", "ASUS": "asus.com", "MSI": "msi.com",
+         "Gigabyte": "gigabyte.com", "ASRock": "asrock.com", "Acer": "acer.com", "Surface": "support.microsoft.com",
+         "NVIDIA": "nvidia.com", "AMD": "amd.com", "Intel": "intel.com"}
+# the number in a hardware id -> the maker of the chip and its page with drivers
+INTEL = ("Intel", "https://www.intel.com/content/www/us/en/download/19347/chipset-inf-utility.html")
+AMD = ("AMD", "https://www.amd.com/en/support/download/drivers.html")
+VENDORS = {"8086": INTEL, "INTC": INTEL, "1022": AMD, "1002": AMD, "10DE": ("NVIDIA", "https://www.nvidia.com/en-us/drivers/"),
+           "10EC": ("Realtek", "https://www.realtek.com/Download")}
+NOT_REAL = re.compile(r"virtual|basic|remote|parsec|indirect|meta |microsoft", re.I)
+GENERIC_MODEL = re.compile(r"system product name|to be filled|default string|o\.e\.m|^$", re.I)
+
+
+def _search(*words, site=""):
+    """A web search for the words, held to one site when it is given. Only a model name is sent, and only when it is clicked."""
+    query = " ".join(w for w in map(_text, words) if w) + (" site:" + site if site else "")
+    return "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(query)
+
+
+def _months(day, today):
+    try:
+        then = datetime.date.fromisoformat(str(day)[:10])
+    except ValueError:
+        return None
+    return max(0, round((today - then).days / 30.4))
+
+
+def windows_help(d, today=None):
+    """{"rows": {"Mainboard|ASUSTeK · PRIME Z690-P": [[name, address], ...]}, "tips": [{"id", ..., "links": [[name, address], ...]}]}
+    Rows are found by their label and text. Tips are what is worth doing: a device without a driver, an old graphics driver or BIOS."""
+    today = today or datetime.date.today()
+
+    def one(key):
+        return (_many(d.get(key)) or [{}])[0]
+    system, board, bios = one("system"), one("board"), one("bios")
+    makers = _join(system.get("Manufacturer"), board.get("Manufacturer")).lower()
+    maker = next((name for pattern, name, address in MAKERS if re.search(pattern, makers)), "")
+    laptop = bool(_many(d.get("battery")))
+    model = _text(system.get("Model")) if laptop and not GENERIC_MODEL.search(_text(system.get("Model"))) else _text(board.get("Product"))
+    own = [[maker + " support", _search(maker, model, "drivers", site=SITES[maker])]] if maker and model else []
+    rows, tips, old_gpu = {}, [], None
+    if own:
+        rows["Mainboard|" + _join(board.get("Manufacturer"), board.get("Product"))] = own
+        if laptop:
+            rows["Model|" + _join(system.get("Manufacturer"), system.get("Model"))] = own
+    for g in _many(d.get("gpu")):
+        name = _text(g.get("Name"))
+        chip = next((v for v in ("NVIDIA", "AMD", "Intel") if re.search(r"radeon|\bamd\b" if v == "AMD" else v, name, re.I)), "")
+        if not name or NOT_REAL.search(name) or not chip:
+            continue
+        link = [[chip + " drivers", _search("" if name.lower().startswith(chip.lower()) else chip, name, "driver download", site=SITES[chip])]]
+        rows["Graphics|" + name] = link
+        rows["Graphics|" + _join(name, g.get("DriverVersion"), g.get("Day"))] = link
+        age = _months(g.get("Day"), today)
+        if age is not None and age >= 6 and not old_gpu:
+            old_gpu = {"id": "gpu", "name": name, "months": age, "links": link}
+    for v in _many(d.get("drivers")):
+        name = _text(v.get("DeviceName"))
+        rows["Device|" + _join(name, v.get("DriverVersion"), v.get("Day"))] = [["Find driver", _search(name, "driver")]]
+    chips, missing = {}, 0
+    for t in _many(d.get("trouble")):
+        missing += 1
+        if not isinstance(t, dict):
+            continue
+        bus, vendor, device = _ids(t.get("HW"))
+        found = []
+        if bus:
+            found.append(["Identify", "https://devicehunt.com/search/type/%s/vendor/%s/device/%s" % (bus.lower(), vendor, device)])
+        elif t.get("HW"):
+            found.append(["Identify", _search(_trouble(t).split(" · ")[-1], "driver")])
+        brand = VENDORS.get(vendor or re.sub(r"^ACPI\\VEN_", "", str(t.get("HW") or ""))[:4].upper())
+        if brand:
+            chips[brand[0]] = brand[1]
+            found.append([brand[0] + " drivers", brand[1]])
+        rows["Problem|" + _trouble(t)] = found
+    if missing:
+        tips.append({"id": "missing", "n": missing, "links": own + [[name + " drivers", url] for name, url in chips.items()] + [["Windows Update", "ms-settings:windowsupdate"]]})
+    if old_gpu:
+        tips.append(old_gpu)
+    age = _months(bios.get("Day"), today)
+    if age is not None and age >= 24 and own:
+        tips.append({"id": "bios", "months": age, "links": own})
+    return {"rows": rows, "tips": tips}
+
+
 # ---------- the drives ----------
 def drives():
     """One entry for each drive with files on it, with the health its maker's own check (SMART) reports."""
     return (_mac_drives if MAC else _windows_drives if WINDOWS else lambda: [])()
 
 
-def _verdict(status, wear, errors):
-    """"good", "watch", "bad", or "" when the drive does not tell (many USB boxes do not)."""
+def _verdict(status, wear, errors, logged=0):
+    """"good", "watch", "bad", or "" when the drive does not tell (many USB boxes do not).
+    `logged` is how many times Windows wrote an error about this drive in its own log, in the last two weeks."""
     if status == "bad":
         return "bad"
-    if (wear or 0) >= 90 or (errors or 0) > 0 or status == "watch":
+    if (wear or 0) >= 90 or (errors or 0) > 0 or (logged or 0) > 0 or status == "watch":
         return "watch"
     return "good" if status == "good" else ""
 
 
-def _drive(top, model="", kind="", status="", wear=None, temperature=None, hours=None, errors=None):
+def _drive(top, model="", kind="", status="", wear=None, temperature=None, hours=None, errors=None, more=None):
     info = engine.drive_info(top)
     if not info or not info["total"]:
         return None
-    return dict(info, model=_text(model), kind=kind, health=_verdict(status, wear, errors), wear=wear,
-                temperature=temperature if temperature and 0 < temperature < 120 else None, hours=hours or None, errors=errors)
+    more = more or {}
+    return dict(info, model=_text(model), kind=kind, health=_verdict(status, wear, errors, (more.get("problems") or {}).get("count")),
+                wear=wear, temperature=temperature if temperature and 0 < temperature < 120 else None, hours=hours or None, errors=errors, **more)
 
 
 def _mac_drives():
@@ -203,29 +310,66 @@ def _mac_drives():
 
 DRIVES_SCRIPT = """
 $disks=@(Get-PhysicalDisk|%{$c=$_|Get-StorageReliabilityCounter
- [pscustomobject]@{Id="$($_.DeviceId)";Name=$_.FriendlyName;Kind="$($_.MediaType)";Health="$($_.HealthStatus)";Wear=$c.Wear;Temperature=$c.Temperature;Hours=$c.PowerOnHours;Errors=$c.ReadErrorsUncorrected}})
-$parts=@(Get-Partition|?{$_.DriveLetter}|%{[pscustomobject]@{Letter="$($_.DriveLetter)";Id="$($_.DiskNumber)"}})
-@{disks=$disks;parts=$parts}|ConvertTo-Json -Depth 4 -Compress
+ [pscustomobject]@{Id="$($_.DeviceId)";Name=$_.FriendlyName;Kind="$($_.MediaType)";Health="$($_.HealthStatus)";Bus="$($_.BusType)";Wear=$c.Wear;Temperature=$c.Temperature;Hours=$c.PowerOnHours;Errors=$c.ReadErrorsUncorrected;WriteErrors=$c.WriteErrorsUncorrected}})
+$more=@(Get-Disk|%{[pscustomobject]@{Id="$($_.Number)";Style="$($_.PartitionStyle)";Firmware=$_.FirmwareVersion;System=[bool]($_.IsBoot -or $_.IsSystem)}})
+$vols=@(Get-Volume|?{$_.DriveLetter}|%{[pscustomobject]@{Letter="$($_.DriveLetter)";Label=$_.FileSystemLabel;Fs="$($_.FileSystem)"}})
+$parts=@(Get-Partition|%{[pscustomobject]@{Letter="$($_.DriveLetter)";Id="$($_.DiskNumber)";Size=$_.Size;Type="$($_.Type)"}})
+$log=@(Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='disk','Ntfs','Microsoft-Windows-Ntfs';Level=1,2,3;StartTime=(Get-Date).AddDays(-14)} -MaxEvents 3000|%{[pscustomobject]@{T=$_.TimeCreated.ToString('s');M=(($_.Message -split "`n")[0])}})
+@{disks=$disks;more=$more;vols=$vols;parts=$parts;log=$log}|ConvertTo-Json -Depth 4 -Compress
 """
+
+PART_KIND = {"Basic": "Data", "IFS": "Data", "Logical": "Data", "Primary": "Data", "Reserved": "Reserved", "Recovery": "Recovery",
+             "System": "Boot files"}
 
 
 def _windows_drives():
     import ctypes
     letters = [chr(65 + i) for i in range(26) if ctypes.windll.kernel32.GetLogicalDrives() >> i & 1]
     tops = [c + ":\\" for c in letters if ctypes.windll.kernel32.GetDriveTypeW(c + ":\\") in (2, 3)]
-    return windows_drives(_powershell(DRIVES_SCRIPT), tops)
+    return windows_drives(_powershell(DRIVES_SCRIPT, 90), tops)
+
+
+def _logged(d, where):
+    """{disk id: {"count", "last"}}: errors that Windows wrote in its log about a disk or about a drive letter on it."""
+    got = {}
+    for e in _many(d.get("log")):
+        m = str(e.get("M") or "")
+        disk = re.search(r"\\Device\\Harddisk(\d+)", m)
+        disk = disk.group(1) if disk else None
+        if disk is None:
+            letter = re.search(r"\b([A-Z]):(?=[\\,\s)])", m)
+            disk = where.get(letter.group(1)) if letter else None
+        if disk is not None:
+            one = got.setdefault(disk, {"count": 0, "last": ""})
+            one["count"] += 1
+            one["last"] = max(one["last"], str(e.get("T") or ""))
+            one["many"] = one["count"] >= 3000            # the log was read only this far
+    return got
 
 
 def windows_drives(d, tops):
     disks = {x.get("Id"): x for x in _many(d.get("disks"))}
-    where = {x.get("Letter"): x.get("Id") for x in _many(d.get("parts"))}
+    more = {x.get("Id"): x for x in _many(d.get("more"))}
+    labels = {x.get("Letter"): x for x in _many(d.get("vols"))}
+    parts = [dict(x, Letter=x.get("Letter") if re.fullmatch(r"[A-Za-z]", str(x.get("Letter") or "")) else "") for x in _many(d.get("parts"))]
+    where = {x.get("Letter"): x.get("Id") for x in parts if x.get("Letter")}
+    logged = _logged(d, where)
     out = []
     for top in tops:
-        x = disks.get(where.get(top[0]), {})
+        disk = where.get(top[0])
+        x, m = disks.get(disk, {}), more.get(disk, {})
+        errors = (x.get("Errors") or 0) + (x.get("WriteErrors") or 0) if x.get("Errors") is not None or x.get("WriteErrors") is not None else None
+        extra = {}
+        if disk is not None:
+            extra = {"disk": int(disk), "bus": _text(x.get("Bus")), "style": _text(m.get("Style")), "firmware": _text(m.get("Firmware")),
+                     "system": bool(m.get("System")), "problems": logged.get(disk),
+                     "parts": [{"letter": p.get("Letter") or "", "size": int(p.get("Size") or 0), "kind": PART_KIND.get(p.get("Type"), "Other"),
+                                "label": _text(labels.get(p.get("Letter"), {}).get("Label")), "fs": _text(labels.get(p.get("Letter"), {}).get("Fs"))}
+                               for p in parts if p.get("Id") == disk]}
         try:
             out.append(_drive(top, x.get("Name"), {"SSD": "SSD", "HDD": "Hard drive"}.get(x.get("Kind"), ""),
                               {"Healthy": "good", "Warning": "watch", "Unhealthy": "bad"}.get(x.get("Health"), ""),
-                              x.get("Wear"), x.get("Temperature"), x.get("Hours"), x.get("Errors")))
+                              x.get("Wear"), x.get("Temperature"), x.get("Hours"), errors, extra))
         except OSError:                          # an empty card reader
             pass
     return [d for d in out if d]
