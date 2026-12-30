@@ -14,7 +14,7 @@ from unittest import mock
 from PIL import Image, ImageGrab
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import capture
+from apps.snap import capture
 
 WHEN = datetime(2026, 12, 22, 10, 41, 5)
 
@@ -142,7 +142,7 @@ class CaptureTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "the select screen is Windows only")
     def test_select_screen_box_from_any_corner(self):
-        import area_win
+        from apps.snap import area_win
         self.assertEqual(area_win.box_from_points(50, 40, 10, 5), (10, 5, 50, 40))
         self.assertEqual(area_win.box_from_points(10, 40, 50, 5), (10, 5, 50, 40))
 

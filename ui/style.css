@@ -564,13 +564,17 @@ body[data-imgmode="folder"] #batchStage { display: grid; }
 #pdfFields .round { border-radius: 50%; }
 #pdfFields > :focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .stamp.mark { mix-blend-mode: multiply; }
+.stamp.erase.on, .stamp.erase.draft, .stamp.erase:hover { outline: 1px dashed #5b6470; }
 .stamp.text { width: auto; cursor: text; }
 .stamp.text > div { min-width: 6px; white-space: pre; line-height: 1.2; outline: none; user-select: text; -webkit-user-select: text; }
 .stamp .grab { right: auto; left: -24px; top: 50%; margin-top: -10px; cursor: move; touch-action: none; }
 .stamp.text .off { right: -24px; top: 50%; margin-top: -10px; }
 .img-stage.zoomed { overflow: auto; place-items: safe center; padding: 14px; }
-.pdf-foot { grid-area: foot; display: grid; grid-template-columns: minmax(96px, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s2); min-height: 28px; }
-.pdf-foot .img-info { text-align: left; margin: 0; }
+.pdf-foot { grid-area: foot; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s2); min-width: 0; min-height: 28px; }
+.pdf-foot .img-info { flex: 1 1 96px; min-width: 0; text-align: left; margin: 0; }
+.pdf-turn { display: flex; margin-left: auto; gap: var(--s1); }
+.pdf-turn .btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
+.pdf-turn .btn svg { width: 16px; height: 16px; }
 .pdf-zoom { display: flex; align-items: center; gap: var(--s1); }
 .pdf-zoom input { width: clamp(72px, 11vw, 160px); margin: 0; accent-color: var(--accent); cursor: pointer; }
 .pdf-zoom output { width: 38px; text-align: right; font-size: var(--t-s); font-variant-numeric: tabular-nums; }
@@ -735,7 +739,6 @@ body[data-imgmode="folder"] #batchStage { display: grid; }
   .cap-tools, .col-left, .img-left, .col-right, .recent { overflow: visible; }
   .img-stage { min-height: 260px; }
   .pdf-right { height: 480px; }
-  .pdf-foot { grid-template-columns: auto; }
   .pdf-foot .img-info { display: none; }
   .pdf-zoom input { width: 80px; }
   .flow { grid-template-columns: minmax(0, 1fr) 60px minmax(0, 1fr); }

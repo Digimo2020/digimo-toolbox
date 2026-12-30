@@ -5,8 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import capture   # noqa: E402
-import settings  # noqa: E402
+from apps.snap import capture   # noqa: E402
+from core import settings  # noqa: E402
 
 
 class SettingsTest(unittest.TestCase):

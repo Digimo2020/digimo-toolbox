@@ -7,8 +7,8 @@ anywhere. It is plain text, so it is not a place for passwords.
 import json
 import os
 
-import lang
-import settings
+from core import lang
+from core import settings
 
 # Shown empty in a new profile. ui/app.js knows these names and finds the matching boxes of a form.
 STARTERS = ["Name", "First name", "Last name", "Birthday", "Phone", "Email", "Address", "Postcode", "City",

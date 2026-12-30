@@ -14,27 +14,27 @@ import webbrowser
 
 import webview
 
-import capture
-import colors
-import engine
-import imagebatch
-import imagetool
-import jobqueue
-import account
-import links
-import media
-import net
-import pdftool
-import pulse
-import lang
-import settings
-import stash
-import tray
+from apps.snap import capture
+from apps.hue import colors
+from apps.shift import engine
+from apps.morph import imagebatch
+from apps.morph import imagetool
+from apps.shift import jobqueue
+from apps.chat import account
+from apps.hub import links
+from apps.depot import media
+from apps.pulse import net
+from apps.folio import pdftool
+from apps.pulse import pulse
+from core import lang
+from core import settings
+from apps.stash import stash
+from desktop import tray
 
 if sys.platform == "darwin":
-    import tray_mac
+    from desktop import tray_mac
 
-VERSION = "1.2.2"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.3"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -280,7 +280,7 @@ class Api:
             time.sleep(0.35)
         try:
             if sys.platform == "win32":
-                import picker_win
+                from apps.hue import picker_win
                 r = picker_win.pick_color_own_thread(capture.grab_full_screen())
             elif sys.platform == "darwin":
                 rgb = tray_mac.pick_color()
@@ -623,6 +623,13 @@ class Api:
         except Exception:
             return "This text cannot be edited."
 
+    def pdf_turn(self, index, degrees):
+        try:
+            w, h = self._pdf.turn(int(index), int(degrees))
+            return {"w": w, "h": h}
+        except Exception as e:
+            return {"error": "Could not turn the page: %s" % e}
+
     def pdf_sample(self):
         """Open a fresh copy of the practice form. It is a normal file in the temporary folder, so
         every button works on it."""
@@ -695,7 +702,7 @@ class Api:
                      for s in opts.get("items") or []]
             values = {str(k): str(v) for k, v in (opts.get("values") or {}).items()}
             data = pdf.build(pages, items, level, values)
-            untouched = what in ("save", "export") and not items and not values and pdf.base is pdf.data \
+            untouched = what in ("save", "export") and not items and not values and not pdf.turns and pdf.base is pdf.data \
                 and len(pages) == len(pdf.sizes)
             if untouched and len(data) >= len(pdf.data):
                 data = pdf.data                               # nothing to gain: keep it exactly as it was
@@ -985,9 +992,9 @@ def selftest():
             with Image.open(shot) as back:
                 assert back.size == (40, 30), "capture picture was not saved right"
             if sys.platform == "win32":
-                import area_win                        # proves the select-area screen is packed in
+                from apps.snap import area_win                        # proves the select-area screen is packed in
                 assert area_win.box_from_points(9, 8, 2, 1) == (2, 1, 9, 8)
-                import picker_win                      # proves the color pick screen is packed in
+                from apps.hue import picker_win                      # proves the color pick screen is packed in
                 assert callable(picker_win.pick_color_own_thread)
             if sys.platform == "darwin":
                 assert callable(tray_mac.Tray)          # proves the menu bar icon is packed in
@@ -998,7 +1005,7 @@ def selftest():
             assert net.psutil.net_io_counters(pernic=True), "Pulse cannot read the network counters"
             net.Programs().list()
             assert lang.words()["Save"] == "Guardar", "the Portuguese list is not packed"
-            import annotate                            # proves the note shapes, colors and Image tool are packed in
+            from apps.snap import annotate                            # proves the note shapes, colors and Image tool are packed in
             assert annotate.norm_rect((9, 8), (2, 1)) == (2, 1, 9, 8)
             assert colors.parse("#00c6a5") is not None, "color parsing broke"
             pic = Image.new("RGB", (80, 40), (0, 198, 165))
@@ -1006,7 +1013,7 @@ def selftest():
             assert out.size == (20, 20), "image tool resize broke"
             for kind in ("png", "jpg", "webp"):
                 assert len(imagetool.encode(out, kind, 80)) > 0, "image tool cannot write " + kind
-            import imagebatch                          # folder convert: one picture in, one new folder out
+            from apps.morph import imagebatch                          # folder convert: one picture in, one new folder out
             pics = os.path.join(t, "pics")
             os.makedirs(pics)
             pic.save(os.path.join(pics, "one.png"))

@@ -6,8 +6,8 @@ import unittest
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import imagebatch  # noqa: E402
-import imagetool  # noqa: E402
+from apps.morph import imagebatch  # noqa: E402
+from apps.morph import imagetool  # noqa: E402
 
 
 def make(path, size=(200, 100), fmt=None, mode="RGB"):

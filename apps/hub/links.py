@@ -7,7 +7,7 @@ import json
 import os
 from urllib.parse import urlsplit
 
-import settings
+from core import settings
 
 MAX_LINKS = 5000
 

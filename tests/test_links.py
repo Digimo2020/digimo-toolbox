@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bigmove
-import links
+from apps.hub import links
 
 
 class LinksTest(unittest.TestCase):
