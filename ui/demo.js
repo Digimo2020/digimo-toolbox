@@ -39,7 +39,7 @@ window.BigMoveDemo = function () {
     version: async () => "demo",
     set_capture_notes: async (on) => on,
     language: async (c) => (c || "en").startsWith("pt") ? "pt" : "en",
-    set_language: async (c) => c,
+    set_language: async (c) => c, choices: async () => ({}), keep_choices: async () => {},
     image_open_dialog: async () => demoPicture(),
     image_open: async () => demoPicture(),
     image_paste: async () => demoPicture(true),

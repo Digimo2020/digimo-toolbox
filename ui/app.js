@@ -9,6 +9,17 @@
                   lastRecentKey: "", lastDone: 0, packetClock: 0, lastFrame: 0 };
   let api = null;
 
+  // ---------- remembered choices ----------
+  // The window's storage is emptied at every start, so Python keeps these in the settings file.
+  const kept = { on: false, opened: false, news: {}, timer: 0 };
+  function keep(name, value) {
+    if (value === null) localStorage.removeItem(name); else localStorage.setItem(name, value);
+    if (!kept.on) return;
+    kept.news[name] = value === null ? null : String(value);
+    clearTimeout(kept.timer);
+    kept.timer = setTimeout(() => { const news = kept.news; kept.news = {}; api.keep_choices(news); }, 150);
+  }
+
   // ---------- formatting ----------
   const units = ["B", "KB", "MB", "GB", "TB"];
   function bytes(n, digits) {
@@ -37,7 +48,7 @@
     root.dataset.theme = t;
     $("themeBtn").querySelector("use").setAttribute("href", themeIcons[t]);
     $("themeBtn").setAttribute("aria-label", "Theme: " + themeNames[t]);
-    localStorage.setItem("bm-theme", t);
+    keep("bm-theme", t);
     drawChart();
   }
   $("themeBtn").onclick = () => setTheme(themes[(themes.indexOf(root.dataset.theme) + 1) % 3]);
@@ -47,7 +58,7 @@
   function setPanel(open) {
     body.classList.toggle("panel-closed", !open);
     $("panelToggle").setAttribute("aria-expanded", String(open));
-    localStorage.setItem("dt-panel", open ? "1" : "0");
+    keep("dt-panel", open ? "1" : "0");
   }
   $("panelToggle").onclick = () => setPanel(body.classList.contains("panel-closed"));
   $("panelClose").onclick = () => setPanel(false);
@@ -56,7 +67,7 @@
   function setPanelWidth(w) {
     w = Math.max(180, Math.min(360, w));
     root.style.setProperty("--panel-w", w + "px");
-    localStorage.setItem("dt-panel-w", w);
+    keep("dt-panel-w", w);
   }
   if (localStorage.getItem("dt-panel-w")) setPanelWidth(+localStorage.getItem("dt-panel-w"));
   $("grip").addEventListener("pointerdown", (e) => {
@@ -582,7 +593,7 @@
     setMode("tools");
     if (!TOOLS.some((t) => t.id === id)) id = TOOLS[0].id;
     body.dataset.tool = id;
-    localStorage.setItem("bm-tool", id);
+    keep("bm-tool", id);
     document.querySelectorAll(".tab").forEach((b) => {
       const on = b.dataset.tool === id;
       b.setAttribute("aria-selected", String(on));
@@ -600,7 +611,7 @@
     if (id === "pulse") plShow();
     if (id === "move") requestAnimationFrame(drawChart);
   }
-  window.bmOpenTool = (id) => setTool(id);      // the menu bar and tray open a tool directly
+  window.bmOpenTool = (id) => { kept.opened = true; setTool(id); };      // the menu bar and tray open a tool directly
 
   $("tabs").innerHTML = TOOLS.slice(0, MAX_TABS).map((t) =>
     `<button class="tab" role="tab" data-tool="${t.id}" aria-selected="false" title="${esc(t.desc)}">` +
@@ -930,7 +941,7 @@
   $("linkFind").addEventListener("input", lkPaint);
   $("linkView").addEventListener("click", (e) => {
     const b = e.target.closest("button");
-    if (b) { lk.cards = b.dataset.v === "cards"; localStorage.setItem("bm-links-view", b.dataset.v); lkPaint(); }
+    if (b) { lk.cards = b.dataset.v === "cards"; keep("bm-links-view", b.dataset.v); lkPaint(); }
   });
   $("linkFolders").addEventListener("click", (e) => {
     const b = e.target.closest(".pill");
@@ -1273,7 +1284,7 @@
   };
   function setFmt(f, quiet) {
     im.fmt = f;
-    if (!quiet) localStorage.setItem("bm-img-fmt", f);
+    if (!quiet) keep("bm-img-fmt", f);
     for (const b of $("fmtSeg").children) b.classList.toggle("on", b.dataset.f === f);
     $("qRow").hidden = f === "png";
     $("fmtHint").textContent = FMT_HINT[f] + (f === "jpg" && im.hasAlpha ? ". See-through parts become white." : "");
@@ -1409,7 +1420,7 @@
   $("bSizeMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { bt.mode = b.dataset.m; bRefresh(); } });
   $("bPills").addEventListener("click", (e) => { const b = e.target.closest(".pill"); if (b) { $("bW").value = b.dataset.w; $("bH").value = b.dataset.h; bRefresh(); } });
   for (const id of ["bW", "bH", "bNoEnlarge"]) $(id).addEventListener("input", bRefresh);
-  $("bFmt").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { bt.fmt = b.dataset.f; localStorage.setItem("bm-batch-fmt", bt.fmt); bRefresh(); } });
+  $("bFmt").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { bt.fmt = b.dataset.f; keep("bm-batch-fmt", bt.fmt); bRefresh(); } });
   $("bQ").addEventListener("input", () => { $("bQVal").textContent = $("bQ").value; });
   $("bSub").addEventListener("change", () => { if (bt.folder && !bt.running) batchLook(bt.folder.path); });
 
@@ -2181,7 +2192,7 @@
     const room = view.clientWidth - 32 - 13 - 220;
     w = Math.round(Math.max(232, Math.min(420, room, w)));
     root.style.setProperty("--cap-left", w + "px");
-    if (save) localStorage.setItem("dt-cap-left", w);
+    if (save) keep("dt-cap-left", w);
   }
   if (localStorage.getItem("dt-cap-left")) root.style.setProperty("--cap-left", localStorage.getItem("dt-cap-left") + "px");
   $("capSplit").addEventListener("pointerdown", (e) => {
@@ -2198,7 +2209,7 @@
     if (e.key === "ArrowLeft") setCapLeft(w - 20, true);
     if (e.key === "ArrowRight") setCapLeft(w + 20, true);
   });
-  $("capSplit").addEventListener("dblclick", () => { root.style.removeProperty("--cap-left"); localStorage.removeItem("dt-cap-left"); });
+  $("capSplit").addEventListener("dblclick", () => { root.style.removeProperty("--cap-left"); keep("dt-cap-left", null); });
 
   $("recent").addEventListener("click", (e) => { const b = e.target.closest(".pic"); if (b) api.open_file(b.dataset.path); });
 
@@ -2488,10 +2499,24 @@
   $("langs").addEventListener("click", async (e) => { const b = e.target.closest("[data-lang]"); if (b && api) showLang(await api.set_language(b.dataset.lang)); });
 
   // ---------- connect to Python (or a demo when opened in a browser) ----------
+  // Put the window back as it was left.
+  function restore(saved) {
+    for (const [name, value] of Object.entries(saved)) localStorage.setItem(name, value);
+    const was = (name) => localStorage.getItem(name);
+    if (themes.includes(was("bm-theme"))) setTheme(was("bm-theme"));
+    setPanel(was("dt-panel") === "1" && innerWidth > 640);
+    if (+was("dt-panel-w")) setPanelWidth(+was("dt-panel-w"));
+    if (+was("dt-cap-left")) root.style.setProperty("--cap-left", +was("dt-cap-left") + "px");
+    if (FMT_HINT[was("bm-img-fmt")]) setFmt(was("bm-img-fmt"), true);
+    if (FMT_HINT[was("bm-batch-fmt")]) { bt.fmt = was("bm-batch-fmt"); bRefresh(); }
+    lk.cards = was("bm-links-view") !== "list";
+    setTool(kept.opened ? body.dataset.tool : was("bm-tool") || "move");      // a tool opened from the menu bar wins
+    kept.on = true;
+  }
   function ready(a) {
     api = a;
     Promise.resolve(a.version()).then((v) => { $("ver").textContent = /^[0-9]/.test(v) ? "v" + v : v; });
-    setTool(localStorage.getItem("bm-tool") || "move");
+    Promise.resolve(a.choices()).then(restore, () => restore({}));
     Promise.resolve(a.language(navigator.language)).then(showLang);
   }
   setTool(localStorage.getItem("bm-tool") || "move");

@@ -141,7 +141,7 @@ Digimo Toolbox picks the fastest method for the drives involved. These are measu
 
 Every change is tested automatically on **Windows and Mac** by GitHub ([see the runs](https://github.com/Digimo2020/digimo-toolbox/actions)):
 
-1. 250 tests of all nine tools. The copy and move tests cover identical copies with the system copier and with the plain loop, file dates, keep both / replace / skip, instant same-drive move, move to another drive, originals kept after a failure, clean cancel (also in the middle of a big file), full drive, bad destinations.
+1. 253 tests of all nine tools. The copy and move tests cover identical copies with the system copier and with the plain loop, file dates, keep both / replace / skip, instant same-drive move, move to another drive, originals kept after a failure, clean cancel (also in the middle of a big file), full drive, bad destinations.
 2. `Digimo Toolbox.exe` and `Digimo Toolbox.app` are built.
 3. Each built app is started with `--selftest`, which makes it copy and move real files and compare them.
 

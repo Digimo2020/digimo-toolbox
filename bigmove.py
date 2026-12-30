@@ -34,7 +34,7 @@ import tray
 if sys.platform == "darwin":
     import tray_mac
 
-VERSION = "1.2.4"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.5"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -942,6 +942,13 @@ class Api:
         code = self._use_language(code)
         settings.save({"language": code})
         return code
+
+    def choices(self):
+        """How the window was left. The window's own storage is emptied at every start."""
+        return settings.choices()
+
+    def keep_choices(self, changes):
+        settings.keep_choices(changes)
 
     def _use_language(self, code):
         code = lang.use(code)
