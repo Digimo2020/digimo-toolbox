@@ -6,7 +6,7 @@
 
 **Nine small tools for everyday work on Windows and Mac: move files, take screen pictures, pick colors, change pictures, work on PDFs, fill in forms, keep media and links together, and check the computer.**
 
-### ⬇ [Download for Windows (DigimoToolbox-1.2.2.exe)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-1.2.2.exe) &nbsp;·&nbsp; ⬇ [Download for Mac (DigimoToolbox-Mac-1.2.2.zip)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-Mac-1.2.2.zip)
+### ⬇ [Download for Windows (DigimoToolbox-1.2.7.exe)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.7/DigimoToolbox-1.2.7.exe) &nbsp;·&nbsp; ⬇ [Download for Mac (DigimoToolbox-Mac-1.2.7.zip)](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.7/DigimoToolbox-Mac-1.2.7.zip)
 
 | App | What it does | Helpful for |
 |---|---|---|
@@ -33,8 +33,8 @@ These links give the newest version; the version number is in the file name, so 
 
 | System | File | How to start |
 |---|---|---|
-| Windows 10 / 11 | [`DigimoToolbox-1.2.2.exe`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-1.2.2.exe) | Double-click it. Nothing to install. |
-| Mac (Apple Silicon: M1 or newer) | [`DigimoToolbox-Mac-1.2.2.zip`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.2/DigimoToolbox-Mac-1.2.2.zip) | Unzip, then drag `Digimo Toolbox.app` into Applications. |
+| Windows 10 / 11 | [`DigimoToolbox-1.2.7.exe`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.7/DigimoToolbox-1.2.7.exe) | Double-click it. Nothing to install. |
+| Mac (Apple Silicon: M1 or newer) | [`DigimoToolbox-Mac-1.2.7.zip`](https://github.com/Digimo2020/digimo-toolbox/releases/download/v1.2.7/DigimoToolbox-Mac-1.2.7.zip) | Unzip, then drag `Digimo Toolbox.app` into Applications. |
 
 The apps are not signed with a paid developer certificate, so the first start shows a warning:
 
