@@ -707,6 +707,12 @@ body[data-imgmode="folder"] #batchStage { display: grid; }
 
 /* Pulse */
 .view-pulse [hidden] { display: none; }
+.pl-refresh { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 28px; }
+.pl-refresh svg { width: 15px; height: 15px; }
+.pl-refresh.busy svg { animation: pl-spin .9s linear infinite; }
+@keyframes pl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pl-refresh.busy svg { animation: none; } }
+@media (max-width: 460px) { .pl-refresh span { display: none; } .view-pulse .media-bar .seg button { min-width: 0; } }
 .pl-stack { display: flex; flex-direction: column; gap: var(--s2); }
 .pl-card h2 { margin-bottom: var(--s1); }
 .pl-card dl { margin: 0; }
