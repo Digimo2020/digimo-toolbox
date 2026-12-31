@@ -18,7 +18,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (ArrayObject, ContentStream, DecodedStreamObject, DictionaryObject,
                            NameObject, NumberObject, StreamObject)
 
-import imagetool
+from apps.morph import imagetool
 
 # level -> (dots per inch a full-page picture keeps, JPG quality)
 LEVELS = {"light": (200, 82), "medium": (150, 68), "strong": (100, 50)}
@@ -272,7 +272,7 @@ def _add_items(writer, pages, items):
             ref = _put(writer, DictionaryObject({
                 NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
                 NameObject("/BaseFont"): NameObject("/" + face), NameObject("/Encoding"): NameObject("/WinAnsiEncoding")}))
-        elif kind in ("mark", "pen"):
+        elif kind in ("mark", "erase", "pen"):
             group = "/ExtGState"
             blend = "/Multiply" if kind == "mark" else "/Normal"
             ref = _put(writer, DictionaryObject({NameObject("/BM"): NameObject(blend)}))
@@ -290,9 +290,10 @@ def _add_items(writer, pages, items):
                 ops = "%s gs\n%s" % (name, _pen_ops(box, turn, item))
             else:
                 sw, sh = _seen(box, turn)
-                ratio = item["w"] * sw / (item["h"] * sh) if kind == "mark" else item["image"].width / item["image"].height
+                box_like = kind in ("mark", "erase")
+                ratio = item["w"] * sw / (item["h"] * sh) if box_like else item["image"].width / item["image"].height
                 m = _nums(stamp_matrix(box, turn, float(item["x"]), float(item["y"]), float(item["w"]), ratio))
-                ops = "%s gs %s rg %s cm 0 0 1 1 re f" % (name, _rgb(item["color"]), m) if kind == "mark" \
+                ops = "%s gs %s rg %s cm 0 0 1 1 re f" % (name, _rgb(item["color"]), m) if box_like \
                     else "%s cm %s Do" % (m, name)
             _draw(writer, page, group, name, ref, ops)
 
@@ -346,9 +347,9 @@ def _remove_shows(writer, page, numbers):
     page[NameObject("/Contents")] = _put(writer, _stream(content.get_data(), {}).flate_encode())
 
 
-def _differs(a, b, boxes):
+def _differs(a, b, boxes, turn=0):
     """Does anything look different outside these boxes? A check before an edit is accepted."""
-    pics = [p.render(scale=1).to_pil().convert("L") for p in (a, b)]
+    pics = [p.render(scale=1, rotation=turn).to_pil().convert("L") for p in (a, b)]
     if pics[0].size != pics[1].size:
         return True
     w, h = pics[0].size
@@ -500,6 +501,7 @@ class Pdf:
         self.disk = self.data                                 # what the file holds now: Save changes it
         self.base = self.data                                 # the same, without the texts being edited
         self.path = path
+        self.turns = {}                                       # page -> 90, 180 or 270, clockwise
         self.stem = os.path.splitext(os.path.basename(path))[0]
         self.reader = PdfReader(io.BytesIO(self.data), strict=False)
         if self.reader.is_encrypted:
@@ -547,7 +549,7 @@ class Pdf:
             try:
                 w, h = self.sizes[index]
                 scale = min(width / max(w, 1), 3000 / max(w, h, 1))
-                img = page.render(scale=scale).to_pil().convert("RGB")
+                img = page.render(scale=scale, rotation=self.turns.get(index, 0)).to_pil().convert("RGB")
             finally:
                 page.close()
         buf = io.BytesIO()
@@ -557,7 +559,19 @@ class Pdf:
     def _shape(self, index):
         page = self.reader.pages[index]
         b = page.cropbox
-        return tuple(float(v) for v in (b.left, b.bottom, b.right, b.top)), page.rotation
+        return tuple(float(v) for v in (b.left, b.bottom, b.right, b.top)), (page.rotation + self.turns.get(index, 0)) % 360
+
+    def turn(self, index, degrees):
+        """Turn a page clockwise by 90, 180 or 270 (on top of earlier turns). Returns its new size."""
+        if not 0 <= index < len(self.sizes) or degrees % 90:
+            raise ValueError("That page cannot be turned.")
+        with _pdfium:
+            if degrees % 180:
+                self.sizes[index] = self.sizes[index][::-1]
+            self.turns[index] = (self.turns.get(index, 0) + degrees) % 360
+            if not self.turns[index]:
+                del self.turns[index]
+        return self.sizes[index]
 
     def line(self, index, x, y):
         """The line of text at this spot, ready to be written again, or None."""
@@ -596,7 +610,7 @@ class Pdf:
             doc = pypdfium2.PdfDocument(base)
             try:
                 for index, found in lines.items():
-                    if _differs(self.source[index], doc[index], [f[0]["box"] for f in found]):
+                    if _differs(self.source[index], doc[index], [f[0]["box"] for f in found], self.turns.get(index, 0)):
                         raise ValueError(NOT_EDITABLE)
             except Exception:
                 doc.close()
@@ -621,7 +635,8 @@ class Pdf:
     def build(self, pages=None, items=(), level=None, values=None):
         """The new file as bytes. pages: page numbers from 0, in order (None = all).
         items: signatures and logos {"image": Pillow picture, "x", "y", "w"}, texts {"kind": "text",
-        "text", "x", "y", "size", "color"}, highlights {"kind": "mark", "x", "y", "w", "h", "color"}
+        "text", "x", "y", "size", "color"}, highlights {"kind": "mark", "x", "y", "w", "h", "color"},
+        white-out boxes {"kind": "erase", the same: it covers, the text underneath stays in the file}
         and drawings {"kind": "pen", the same and "size", "pts"}, each with "page": a number, or None for every page.
         values: what to fill in on a form, {name of the box: text}."""
         count = len(self.sizes)
@@ -635,6 +650,9 @@ class Pdf:
         else:
             writer = PdfWriter()                              # a fresh file: removed pages are truly gone
             writer.append(PdfReader(io.BytesIO(self.base), strict=False), pages=pages, import_outline=False)
+        for n, p in enumerate(pages):
+            if p in self.turns:
+                writer.pages[n].rotate(self.turns[p])
         if values:
             plain = all(v.encode("cp1252", "ignore").decode("cp1252") == v for v in values.values())
             # Some forms leave it to the reader to draw the values. Without that mark, boxes that were

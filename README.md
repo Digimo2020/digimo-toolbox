@@ -69,7 +69,7 @@ Since version 1.1.5 the window is small and compact, like a utility. The sizing 
 
 Each tool has its own tab. Since version 1.1.6 they have short names. The **apps button** (nine dots) lists them all, and so does the menu of the Digimo icon.
 
-- **Snap.** **Screen** takes everything, **Area** takes a box you drag. The picture is saved to a folder (default: `Pictures\Digimo Toolbox Captures`) and copied to the clipboard, and the newest pictures show in a gallery next to the controls. On Windows you can also add notes after you select an area: dots, lines, arrows, boxes, circles and text call-outs, in five colors. The **Move** button (first in the toolbar, version 1.1.6) lets you drag a note to another place. The original pixels are never changed.
+- **Snap.** **Screen** takes everything, **Area** takes a box you drag. The picture is saved to a folder (default: `Pictures\Digimo Toolbox Captures`) and copied to the clipboard, and the newest pictures show in a gallery next to the controls. On Windows you can also add notes after you select an area: dots, lines, arrows, boxes, circles and text call-outs, in five colors. Notes stay editable until you save: click one to pick it, drag it to move it (the **Move** button does the same), pull its dots to resize it, click a color to change its color, double-click a text note to change the words, press Delete to remove it, and use the arrow keys to nudge it. The original pixels are never changed. Each picture in the gallery has a small bin (one click) and there is a **Clear all** button; both only move pictures to the Recycle Bin, so they can be brought back.
 - **Hue.** Pick any color on screen with a magnifier. Shows HEX, RGB, HSL and more, the closest color name, matching colors, a contrast check, and saved and recent colors.
 - **Morph, Picture.** Open, drop or paste a picture, crop it (free or fixed shape), make it smaller by percent or pixels, and save it as PNG, JPG or WebP. Saving always makes a **new** file next to the original (`name-edited.jpg`); the original is never changed.
 - **Morph, Folder.** Pick a folder (or drop one), and every picture inside it, including subfolders and mixed types (PNG, JPG, WebP, BMP, GIF, TIFF), is converted to PNG, JPG or WebP. Choose **Original** size, or **Fit**: type a width and a height and each picture is fitted inside that box, always keeping its shape (nothing is stretched, cropped or padded, and small pictures can stay small). The results go into a new folder next to yours, `<name>-converted`; the originals are never changed and nothing is overwritten. A picture that cannot be read is listed and the rest carry on. You can stop at any time.
@@ -102,7 +102,7 @@ Each tool has its own tab. Since version 1.1.6 they have short names. The **apps
 - **Pulse, Internet (version 1.2.2).** The speed of your internet now, with a graph of the last two minutes, how much was used today and in 30 days, and the programs that use it. **Test** measures download, upload and delay in about 12 seconds and keeps the last results. The test moves empty data to and from Cloudflare, a large internet company, which sees your internet address as any website does. On a fast line one test uses up to 600 MB. On a Mac the list shows how much each program uses; Windows only tells how many connections each program has open. The amounts are counted while the app is running and include traffic inside your own network, such as copying to a network drive.
 - **Two languages (version 1.2.0).** The flags at the bottom right switch between European Portuguese and English at once: the window, the tray or menu bar menu, messages and the screen notes. Nothing that is open is closed. The first time, the app follows the language of the computer. The names of the tools and your own files, links and details are not translated.
 
-**The Digimo icon** sits in the tray on Windows and in the menu bar on a Mac. Its menu has **Full screen**, **Select area**, **Pick color**, **Capture folder**, all the apps, links to the maker's GitHub and LinkedIn (version 1.1.10), **Digimo Toolbox** and **Quit**; on a Mac also **Last picture**. Closing the window hides it and the app keeps running.
+**The Digimo icon** sits in the tray on Windows and in the menu bar on a Mac. Its menu has **Full screen**, **Select area**, **Pick color**, **Capture folder**, all the apps, links to the maker's GitHub and LinkedIn (version 1.1.10), **Digimo Toolbox** and **Quit**; on a Mac also **Last picture**. Closing the window hides it and the app keeps running. On Windows, one click on the icon starts **Select area** (the picture is saved and copied, and the app window stays closed, so you can paste at once) and a double-click opens the app.
 
 - **Windows:** double-click the icon for a full-screen picture. The app can start with Windows.
 - **Mac:** **Startup** is a switch in Snap, off by default. Pictures need permission once: **System Settings → Privacy & Security → Screen Recording**.
@@ -186,18 +186,21 @@ Digimo Toolbox is made by **Kazi Fahim** at Digimo.
 
 | Part | What it does |
 |---|---|
-| `engine.py` | All copying and moving. Plain Python, no window code. |
+| `apps/shift/engine.py` | All copying and moving. Plain Python, no window code. |
+| `apps/snap/`, `apps/hue/`, `apps/morph/` | Snap, Hue and Morph, one folder each. |
+| `core/`, `desktop/` | Shared settings and languages; the Windows tray and Mac menu bar. |
 | `bigmove.py` | Opens the window ([pywebview](https://pywebview.flowrl.com/)) and connects it to the engine. |
-| `pdftool.py` | Folio: draws pages with [pdfium](https://github.com/pypdfium2-team/pypdfium2), writes new files with [pypdf](https://github.com/py-pdf/pypdf). |
-| `stash.py` | Stash: the profiles with saved details, in `stash.json` next to the settings. |
-| `links.py` | Hub: the saved links, in `links.json` next to the settings, and reading the title and picture of a page. Pictures are in `link-pictures`. Addresses inside the user's own network are never read. |
-| `pulse.py` | Pulse: reads the computer and its drives, tests their speed, finds old temporary files and duplicates, and moves what you choose to the Trash. |
-| `account.py` | Signing in with Digimo Mail for the chat: a code, a yes in the browser, and a token that opens the chat only. |
-| `media.py` | Depot: the media library, an ordinary folder. |
+| `apps/folio/pdftool.py` | Folio: draws pages with [pdfium](https://github.com/pypdfium2-team/pypdfium2), writes new files with [pypdf](https://github.com/py-pdf/pypdf). |
+| `apps/stash/stash.py` | Stash: the profiles with saved details, in `stash.json` next to the settings. |
+| `apps/hub/links.py` | Hub: the saved links, in `links.json` next to the settings, and reading the title and picture of a page. Pictures are in `link-pictures`. Addresses inside the user's own network are never read. |
+| `apps/pulse/pulse.py` | Pulse: reads the computer and its drives, tests their speed, finds old temporary files and duplicates, and moves what you choose to the Trash. |
+| `apps/pulse/net.py` | The internet part of Pulse: speed, amount used, programs and the speed test. |
+| `apps/chat/account.py` | Signing in with Digimo Mail for the chat: a code, a yes in the browser, and a token that opens the chat only. |
+| `apps/depot/media.py` | Depot: the media library, an ordinary folder. |
 | `ui/sample-form.pdf` | The practice form. `tests/make_sample_form.py` makes it. |
 | `user-docs/GUIDE.md` | The guide for the people who use the app. |
-| `tools.py` | The names and icons of the apps, and the maker's links, for the tray and menu bar. |
-| `ui/pt.js`, `ui/lang.js`, `lang.py` | The two languages. The app is written in English; `pt.js` is the one list with the Portuguese, `lang.js` shows it in the window and `lang.py` in the menus and notes. A new text needs a line in `pt.js` (a test checks most of them). |
+| `core/tools.py` | The names and icons of the apps, and the maker's links, for the tray and menu bar. |
+| `ui/pt.js`, `ui/lang.js`, `core/lang.py` | The two languages. The app is written in English; `pt.js` is the one list with the Portuguese, `lang.js` shows it in the window and `core/lang.py` in the menus and notes. A new text needs a line in `pt.js` (a test checks most of them). |
 | `ui/index.html`, `ui/style.css`, `ui/app.js` | The window: layout, look and animation. |
 | `ui/demo.js` | A fake transfer for previewing the design in a browser (`ui/index.html?demo`). The app never uses it; the screenshots above were taken with it. |
 | `tests/` | The tests of all the tools: `python -m unittest discover tests` |

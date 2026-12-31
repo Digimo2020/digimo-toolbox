@@ -8,7 +8,7 @@ import unittest
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import imagetool  # noqa: E402
+from apps.morph import imagetool  # noqa: E402
 
 
 def photo(w=200, h=100, mode="RGB", color=(10, 120, 200)):

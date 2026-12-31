@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-import settings
+from core import settings
 
 LANGUAGES = ("en", "pt")
 KIND = {"n": r"(\d[\d.,\s]*)", "s": r"(.+)", "t": r"(.+)"}
@@ -32,7 +32,7 @@ def words():
     """English text -> Portuguese text."""
     global _pt
     if _pt is None:
-        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         with open(os.path.join(base, "ui", "pt.js"), encoding="utf-8") as f:
             _pt = json.loads(f.read().split("window.PT = ", 1)[1].rstrip().rstrip(";"))
         for key in sorted((k for k in _pt if re.search(r"\{[nst]\}", k)), key=lambda k: -len(re.sub(r"\{.\}", "", k))):

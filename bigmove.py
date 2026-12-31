@@ -14,27 +14,27 @@ import webbrowser
 
 import webview
 
-import capture
-import colors
-import engine
-import imagebatch
-import imagetool
-import jobqueue
-import account
-import links
-import media
-import net
-import pdftool
-import pulse
-import lang
-import settings
-import stash
-import tray
+from apps.snap import capture
+from apps.hue import colors
+from apps.shift import engine
+from apps.morph import imagebatch
+from apps.morph import imagetool
+from apps.shift import jobqueue
+from apps.chat import account
+from apps.hub import links
+from apps.depot import media
+from apps.pulse import net
+from apps.folio import pdftool
+from apps.pulse import pulse
+from core import lang
+from core import settings
+from apps.stash import stash
+from desktop import tray
 
 if sys.platform == "darwin":
-    import tray_mac
+    from desktop import tray_mac
 
-VERSION = "1.2.5"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.7"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
@@ -183,49 +183,80 @@ class Api:
             r["thumb"] = capture.thumbnail(r["path"])
             items.append(r)
         return {"folder": folder, "clipboard": s["capture_clipboard"], "notes": s["capture_notes"], "notesOk": sys.platform == "win32",
-                "recent": items,
+                "recent": items, "total": len(capture.all_pictures(folder)),
                 "startup": s["start_with_windows"] if tray.supported()
                 else tray_mac.starts_at_login() if sys.platform == "darwin" else None,
                 "mac": sys.platform == "darwin",
                 "area": sys.platform in ("win32", "darwin")}
 
+    def capture_delete(self, path):
+        """The little bin on a picture: moves it to the Recycle Bin (never a permanent delete)."""
+        try:
+            capture.trash(path, self._capture_folder())
+            return {"ok": True}
+        except ValueError as e:
+            return {"error": str(e)}
+        except Exception as e:
+            return {"error": "Could not move it to the Recycle Bin: %s" % e}
+
+    def capture_clear_all(self):
+        """Clear all: every picture of the capture folder goes to the Recycle Bin."""
+        try:
+            n = capture.trash_many(capture.all_pictures(self._capture_folder()), self._capture_folder())
+            return {"ok": True, "count": n}
+        except Exception as e:
+            return {"error": "Could not move them to the Recycle Bin: %s" % e}
+
     def capture_now(self, kind):
-        """kind = "full" or "area". The window hides while the picture is taken."""
+        """kind = "full" or "area". The window hides while the picture is taken. With a tray
+        icon it then stays hidden (the picture is already copied: just paste it), and a small
+        note from the tray says so. Cancelled or failed: the window comes back."""
         if not self._capture_lock.acquire(blocking=False):
             return {"error": "A capture is already running."}
         try:
-            return self._capture(kind, show_after=True)
+            r = self._capture(kind, show_after=True)
         finally:
             self._capture_lock.release()
+        if self._tray and not r.get("cancelled") and r.get("path"):
+            self._notify_capture(r)
+        return r
 
     def capture_from_tray(self, kind, window_was_open):
-        """Tray double-click or menu. The window hides only if it was open, and comes
-        back afterwards; a small note from the tray says what happened."""
+        """Tray click or menu. The window hides only if it was open, and stays hidden after
+        a saved picture; a small note from the tray says what happened."""
         if not self._capture_lock.acquire(blocking=False):
             return
         try:
             r = self._capture(kind, show_after=window_was_open)
         finally:
             self._capture_lock.release()
-        t = self._tray
         if r.get("cancelled"):
             return
-        if t:
-            if not r.get("path"):
-                t.notify(lang.t("Snap failed"), lang.t(r.get("error") or "Unknown problem"), error=True)
-            else:
-                name = os.path.basename(r["path"])
-                t.notify(lang.t("Picture saved and copied" if r.get("copied") else "Picture saved"),
-                         name + ("  -  " + lang.t("paste it with Ctrl+V") if r.get("copied") else "")
-                         + ("\n" + lang.t("Not copied: " + r["error"]) if r.get("error") else "")
-                         + "\n" + lang.t("Click here to open it."), r["path"], error=bool(r.get("error")))
+        self._notify_capture(r)
         if r.get("path") and self._window:
             try:
                 self._window.evaluate_js("window.bmCaptured && window.bmCaptured(%s)" % json.dumps(r["path"]))
             except Exception:
                 pass
 
+    def _notify_capture(self, r):
+        """The small note next to the clock: saved (and copied), or what went wrong."""
+        t = self._tray
+        if not t:
+            return
+        if not r.get("path"):
+            t.notify(lang.t("Snap failed"), lang.t(r.get("error") or "Unknown problem"), error=True)
+            return
+        name = os.path.basename(r["path"])
+        t.notify(lang.t("Picture saved and copied" if r.get("copied") else "Picture saved"),
+                 name + ("  -  " + lang.t("paste it with Ctrl+V") if r.get("copied") else "")
+                 + ("\n" + lang.t("Not copied: " + r["error"]) if r.get("error") else "")
+                 + "\n" + lang.t("Click here to open it."), r["path"], error=bool(r.get("error")), sound=True)
+
     def _capture(self, kind, show_after):
+        """Take the picture. If the window was open it hides first. Afterwards it stays hidden
+        when a picture was saved and the tray icon exists (you came to paste, not to look at the
+        app); with no tray, or when cancelled or failed, it comes back."""
         import time
         if sys.platform == "darwin" and not tray_mac.screen_allowed():
             return {"path": None, "copied": False, "cancelled": False,
@@ -236,6 +267,7 @@ class Api:
         if was_open:
             win.hide()
             time.sleep(0.35)                 # let Windows finish fading the window out
+        r = {"path": None, "copied": False, "cancelled": False, "error": "No picture"}
         try:
             folder = self._capture_folder()
             cfg = settings.load()
@@ -247,7 +279,7 @@ class Api:
         except Exception as e:
             r = {"path": None, "copied": False, "cancelled": False, "error": str(e)}
         finally:
-            if was_open:
+            if was_open and not (self._tray and r.get("path")):
                 win.show()
         return r
 
@@ -263,13 +295,18 @@ class Api:
         return colors.describe(rgb) if rgb else None
 
     def color_pick(self):
-        """The window hides, the screen freezes, the user clicks one pixel."""
+        """The window hides, the screen freezes, the user clicks one pixel. If the color was
+        copied and there is a tray icon, the window stays hidden (just paste it) and a small
+        note from the tray says which color it was."""
         if not self._capture_lock.acquire(blocking=False):
             return {"error": "A capture is already running."}
         try:
-            return self._pick_color(show_after=True)
+            d = self._pick_color(show_after=True)
         finally:
             self._capture_lock.release()
+        if d.get("copied") and self._tray:
+            self._notify_color(d)
+        return d
 
     def _pick_color(self, show_after):
         import time
@@ -278,9 +315,22 @@ class Api:
         if was_open:
             win.hide()
             time.sleep(0.35)
+        d = self._pick_color_hidden()
+        if was_open and not (self._tray and d.get("copied")):
+            win.show()
+        return d
+
+    def _notify_color(self, d):
+        t = self._tray
+        if t:
+            t.notify(lang.t("Color " + d["hex"] + (" copied" if d["copied"] else "")),
+                     d["name"] + "  -  " + d["formats"][1]["value"]
+                     + ("\n" + lang.t("Paste it with Ctrl+V.") if d["copied"] else ""))
+
+    def _pick_color_hidden(self):
         try:
             if sys.platform == "win32":
-                import picker_win
+                from apps.hue import picker_win
                 r = picker_win.pick_color_own_thread(capture.grab_full_screen())
             elif sys.platform == "darwin":
                 rgb = tray_mac.pick_color()
@@ -289,9 +339,6 @@ class Api:
                 return {"error": "Picking from the screen is not supported on this system yet."}
         except Exception as e:
             return {"error": str(e)}
-        finally:
-            if was_open:
-                win.show()
         if not r:
             return {"cancelled": True}
         x, y, rgb = r
@@ -320,10 +367,7 @@ class Api:
             if t:
                 t.notify(lang.t("Hue failed"), lang.t(d["error"]), error=True)
             return
-        if t:
-            t.notify(lang.t("Color " + d["hex"] + (" copied" if d["copied"] else "")),
-                     d["name"] + "  -  " + d["formats"][1]["value"]
-                     + ("\n" + lang.t("Paste it with Ctrl+V.") if d["copied"] else ""))
+        self._notify_color(d)
         if self._window:
             try:
                 self._window.evaluate_js("window.bmColorPicked && window.bmColorPicked(%s)" % json.dumps(d))
@@ -623,6 +667,13 @@ class Api:
         except Exception:
             return "This text cannot be edited."
 
+    def pdf_turn(self, index, degrees):
+        try:
+            w, h = self._pdf.turn(int(index), int(degrees))
+            return {"w": w, "h": h}
+        except Exception as e:
+            return {"error": "Could not turn the page: %s" % e}
+
     def pdf_sample(self):
         """Open a fresh copy of the practice form. It is a normal file in the temporary folder, so
         every button works on it."""
@@ -695,7 +746,7 @@ class Api:
                      for s in opts.get("items") or []]
             values = {str(k): str(v) for k, v in (opts.get("values") or {}).items()}
             data = pdf.build(pages, items, level, values)
-            untouched = what in ("save", "export") and not items and not values and pdf.base is pdf.data \
+            untouched = what in ("save", "export") and not items and not values and not pdf.turns and pdf.base is pdf.data \
                 and len(pages) == len(pdf.sizes)
             if untouched and len(data) >= len(pdf.data):
                 data = pdf.data                               # nothing to gain: keep it exactly as it was
@@ -876,7 +927,18 @@ class Api:
     def pulse_computer(self):
         got = pulse.computer()
         self._pulse_links = dict(got["links"])
-        return dict(got, links=list(self._pulse_links))
+        help_ = got.get("help") or {"rows": {}, "tips": []}
+
+        def named(links):                                  # the page goes by a number; the web page never holds the address
+            out = []
+            for name, address in links:
+                key = "h%d" % len(self._pulse_links)
+                self._pulse_links[key] = address
+                out.append([name, key])
+            return out
+        rows = {k: named(v) for k, v in help_["rows"].items()}
+        tips = [dict(t, links=named(t["links"])) for t in help_["tips"]]
+        return dict(got, links=[n for n, _ in got["links"]], help={"rows": rows, "tips": tips})
 
     def pulse_link(self, name):
         address = self._pulse_links.get(name)
@@ -1015,9 +1077,9 @@ def selftest():
             with Image.open(shot) as back:
                 assert back.size == (40, 30), "capture picture was not saved right"
             if sys.platform == "win32":
-                import area_win                        # proves the select-area screen is packed in
+                from apps.snap import area_win                        # proves the select-area screen is packed in
                 assert area_win.box_from_points(9, 8, 2, 1) == (2, 1, 9, 8)
-                import picker_win                      # proves the color pick screen is packed in
+                from apps.hue import picker_win                      # proves the color pick screen is packed in
                 assert callable(picker_win.pick_color_own_thread)
             if sys.platform == "darwin":
                 assert callable(tray_mac.Tray)          # proves the menu bar icon is packed in
@@ -1028,7 +1090,7 @@ def selftest():
             assert net.psutil.net_io_counters(pernic=True), "Pulse cannot read the network counters"
             net.Programs().list()
             assert lang.words()["Save"] == "Guardar", "the Portuguese list is not packed"
-            import annotate                            # proves the note shapes, colors and Image tool are packed in
+            from apps.snap import annotate                            # proves the note shapes, colors and Image tool are packed in
             assert annotate.norm_rect((9, 8), (2, 1)) == (2, 1, 9, 8)
             assert colors.parse("#00c6a5") is not None, "color parsing broke"
             pic = Image.new("RGB", (80, 40), (0, 198, 165))
@@ -1036,7 +1098,7 @@ def selftest():
             assert out.size == (20, 20), "image tool resize broke"
             for kind in ("png", "jpg", "webp"):
                 assert len(imagetool.encode(out, kind, 80)) > 0, "image tool cannot write " + kind
-            import imagebatch                          # folder convert: one picture in, one new folder out
+            from apps.morph import imagebatch                          # folder convert: one picture in, one new folder out
             pics = os.path.join(t, "pics")
             os.makedirs(pics)
             pic.save(os.path.join(pics, "one.png"))

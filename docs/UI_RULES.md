@@ -35,7 +35,7 @@ Digimo Toolbox is a small utility: open it, do one thing, close it. Every screen
 
 ## Words
 
-- The apps are called Shift, Snap, Hue, Morph, Folio, Stash, Depot, Hub and Pulse. Change a name in both `tools.py` and `ui/app.js`.
+- The apps are called Shift, Snap, Hue, Morph, Folio, Stash, Depot, Hub and Pulse. Change a name in both `core/tools.py` and `ui/app.js`.
 - Tabs, buttons, headings and switches are one word. The menu of the Digimo icon may use two.
 - When one word is not enough, the full explanation goes in the tooltip (`title`).
 - Messages about safety, errors and what happens to a file stay full sentences. Never shorten those until they are unclear.

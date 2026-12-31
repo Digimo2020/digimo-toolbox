@@ -22,8 +22,8 @@ from urllib.parse import urljoin, urlsplit
 import certifi
 from PIL import Image, ImageOps
 
-import lang
-import settings
+from core import lang
+from core import settings
 
 MAX_LINKS = 5000
 MAX_PAGE, MAX_PICTURE = 2_000_000, 8_000_000

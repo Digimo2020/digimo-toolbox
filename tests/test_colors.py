@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import colors  # noqa: E402
+from apps.hue import colors  # noqa: E402
 
 
 class ColorsTest(unittest.TestCase):

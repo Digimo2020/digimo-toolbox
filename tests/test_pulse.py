@@ -8,8 +8,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import engine  # noqa: E402
-import pulse   # noqa: E402
+from apps.shift import engine  # noqa: E402
+from apps.pulse import pulse   # noqa: E402
 
 NATIVE = sys.platform in ("win32", "darwin")
 OLD = time.time() - 30 * 24 * 3600
@@ -79,6 +79,50 @@ class PulseTest(unittest.TestCase):
         self.assertIn(("Chipset", "Intel(R) Z690 Chipset LPC/eSPI Controller"), rows)
         self.assertIn(("Problem", "Unknown device"), rows)
         self.assertEqual([name for name, _ in links], ["Update", "Windows 11", "ASUS", "NVIDIA", "Intel"])
+
+    def test_log_errors_make_a_good_drive_watched(self):
+        d = {"disks": [{"Id": "1", "Name": "WD_BLACK", "Kind": "SSD", "Health": "Healthy", "Bus": "NVMe"}],
+             "more": [{"Id": "1", "Style": "GPT", "Firmware": "731100WD", "System": True}],
+             "vols": [{"Letter": "D", "Label": "TLG", "Fs": "NTFS"}],
+             "parts": [{"Letter": "", "Id": "1", "Size": 16000000, "Type": "Reserved"}, {"Letter": "D", "Id": "1", "Size": 2000000000000, "Type": "Basic"},
+                       {"Letter": "", "Id": "1", "Size": 100000000, "Type": "System"}],
+             "log": [{"T": "2026-12-26T17:55:02", "M": "The system failed to flush data to the transaction log. Corruption may occur in VolumeId: D:, DeviceName: x"},
+                     {"T": "2026-12-26T18:40:49", "M": "An error was detected on device \\Device\\Harddisk1\\DR1 during a paging operation."},
+                     {"T": "2026-12-26T18:41:00", "M": "An error was detected on device \\Device\\Harddisk7\\DR7 during a paging operation."}]}
+        with mock.patch.object(engine, "drive_info", return_value={"name": "D:", "path": "D:\\", "total": 2, "free": 1, "used": 1}):
+            got = pulse.windows_drives(d, ["D:\\"])[0]
+        self.assertEqual(got["health"], "watch")
+        self.assertEqual(got["problems"], {"count": 2, "last": "2026-12-26T18:40:49", "many": False})
+        self.assertEqual([(p["letter"], p["kind"], p["label"], p["fs"]) for p in got["parts"]], [("", "Reserved", "", ""), ("D", "Data", "TLG", "NTFS"), ("", "Boot files", "", "")])
+        self.assertEqual((got["bus"], got["style"], got["system"], got["disk"]), ("NVMe", "GPT", True, 1))
+
+    def test_quiet_log_keeps_a_good_drive_good(self):
+        d = {"disks": [{"Id": "0", "Name": "S", "Kind": "SSD", "Health": "Healthy"}], "parts": [{"Letter": "C", "Id": "0", "Size": 5, "Type": "Basic"}], "log": []}
+        with mock.patch.object(engine, "drive_info", return_value={"name": "C:", "path": "C:\\", "total": 2, "free": 1, "used": 1}):
+            self.assertEqual(pulse.windows_drives(d, ["C:\\"])[0]["health"], "good")
+
+    def test_help_links_and_tips(self):
+        d = {"system": {"Manufacturer": "ASUS", "Model": "System Product Name"}, "board": {"Manufacturer": "ASUSTeK", "Product": "ROG STRIX B660-G GAMING WIFI"},
+             "bios": {"Day": "2023-09-11"}, "gpu": [{"Name": "Parsec Virtual Display Adapter"}, {"Name": "NVIDIA GeForce RTX 4090", "DriverVersion": "32", "Day": "2026-01-05"}],
+             "trouble": [{"Name": "PCI Device", "ConfigManagerErrorCode": 28, "HW": "PCI\\VEN_8086&DEV_7ACE&SUBSYS_1"}, {"Name": "", "HW": "ACPI\\VEN_INTC&DEV_1056"}]}
+        got = pulse.windows_help(d, today=__import__("datetime").date(2026, 12, 26))
+        board = got["rows"]["Mainboard|ASUSTeK · ROG STRIX B660-G GAMING WIFI"]
+        self.assertEqual(board[0][0], "ASUS support")
+        self.assertIn("site%3Aasus.com", board[0][1])
+        self.assertIn("ROG+STRIX+B660-G", board[0][1])
+        self.assertNotIn("Parsec", " ".join(got["rows"]))
+        self.assertEqual(got["rows"]["Graphics|NVIDIA GeForce RTX 4090"][0][0], "NVIDIA drivers")
+        problem = got["rows"]["Problem|PCI Device · 8086:7ACE"]
+        self.assertEqual(problem[0], ["Identify", "https://devicehunt.com/search/type/pci/vendor/8086/device/7ACE"])
+        self.assertEqual(problem[1][0], "Intel drivers")
+        self.assertIn("Problem|Unknown device · INTC1056", got["rows"])
+        self.assertEqual([(t["id"], t.get("n") or t.get("months")) for t in got["tips"]], [("missing", 2), ("gpu", 12), ("bios", 40)])
+
+    def test_every_help_link_is_a_page_or_a_settings_page(self):
+        got = pulse.windows_help({"board": {"Manufacturer": "Gigabyte", "Product": "B550"}, "trouble": [{"Name": "x", "HW": "USB\\VID_046D&PID_C52B"}]})
+        for links in list(got["rows"].values()) + [t["links"] for t in got["tips"]]:
+            for _, address in links:
+                self.assertTrue(address.startswith(("https://", "ms-settings:")), address)
 
     def test_windows_without_answers(self):
         parts, links = pulse.windows_parts({})

@@ -645,6 +645,7 @@
 
   // ---------- Screen capture tool ----------
   let capBusy = false;
+  const cap = { total: 0 };
   function capNote(text, bad) {
     const n = $("capNote");
     n.hidden = !text;
@@ -665,11 +666,16 @@
       $("startupRow").title = "Start with your Mac. Waits quietly in the menu bar, at the top of the screen.";
     }
     $("shotArea").hidden = !i.area;
-    $("recentCount").textContent = i.recent.length ? plural(i.recent.length, "picture") : "";
+    cap.total = i.total != null ? i.total : i.recent.length;
+    $("recentCount").textContent = i.recent.length ? plural(cap.total, "picture") : "";
+    $("picClear").hidden = !i.recent.length; $("clearAsk").hidden = true;
     $("recent").innerHTML = i.recent.map((r) =>
+      `<div class="pic-wrap" data-path="${esc(r.path)}">` +
       `<button class="pic${r.path === newPath ? " new" : ""}" data-path="${esc(r.path)}" title="Open ${esc(r.name)}">` +
       `<span class="pic-img" style="background-image:url('${r.thumb || ""}')"></span>` +
-      `<span class="pic-name" translate="no">${esc(r.name.replace(/\.png$/i, ""))}</span></button>`).join("")
+      `<span class="pic-name" translate="no">${esc(r.name.replace(/\.png$/i, ""))}</span></button>` +
+      `<button class="pic-del" title="Delete (goes to the Recycle Bin)" aria-label="Delete ${esc(r.name)}"><svg><use href="#i-trash"/></svg></button>` +
+      `</div>`).join("")
       || `<p class="empty">Empty</p>`;
   }
   async function shoot(kind) {
@@ -1579,7 +1585,7 @@
   function pdLoad(r) {
     if (!r) return;
     if (r.error) { pdNote(r.error, true); return; }
-    Object.assign(pd, { info: r, pages: r.pages.map((s, i) => ({ i, w: s.w, h: s.h, tick: false, gone: false })), cur: 0, undo: [], items: [], values: {}, filled: {}, on: null, field: null, saved: false });
+    Object.assign(pd, { info: r, pages: r.pages.map((s, i) => ({ i, w: s.w, h: s.h, tick: false, gone: false, turn: 0 })), cur: 0, undo: [], items: [], values: {}, filled: {}, on: null, field: null, saved: false });
     $("pdfFields").innerHTML = "";                       // the boxes of the PDF that was open before
     pd.sampleWho = !!r.sample && !st.items.some((i) => i.value.trim());
     pd.zoom = 0;
@@ -1615,8 +1621,9 @@
     $("pdfUndo").disabled = !pd.undo.length;
     $("pdfDelete").disabled = pd.busy || pdPicked().length >= left.length;
     $("pdfSplit").disabled = pd.busy || left.length < 2;
-    $("pdfSave").disabled = pd.busy || (!pd.saved && !pd.level && !pd.items.length && !Object.keys(pd.values).length && left.length === pd.pages.length);
+    $("pdfSave").disabled = pd.busy || (!pd.saved && !pd.level && !pd.pages.some((p) => p.turn) && !pd.items.length && !Object.keys(pd.values).length && left.length === pd.pages.length);
     for (const id of ["pdfExport", "pdfExtract"]) $(id).disabled = pd.busy;
+    document.querySelectorAll("[data-turn]").forEach((b) => { b.disabled = pd.busy; });
     $("pdfInfo").textContent = pd.info ? `${pd.info.name} · ${pd.info.bytes_text}` : "";
   }
   async function pdShow(i) {
@@ -1714,7 +1721,7 @@
     const p = pd.pages[pd.cur];
     if (s.kind === "text") { s.x = clampN(s.x, 0, 0.98); s.y = clampN(s.y, s.size * 0.7 / p.h, 1); return; }
     if (s.kind === "pen") { s.w = clampN(s.w, 0.001, 1); s.h = clampN(s.h, 0.001, 1); }
-    else if (s.kind === "mark") { s.w = clampN(s.w, 0.005, 1); s.h = clampN(s.h, 0.003, 1); } else {
+    else if (s.kind === "mark" || s.kind === "erase") { s.w = clampN(s.w, 0.005, 1); s.h = clampN(s.h, 0.003, 1); } else {
       s.w = clampN(s.w, 0.03, Math.min(1, s.ratio * p.h / p.w)); s.h = s.w * p.w / s.ratio / p.h;
     }
     s.x = clampN(s.x, 0, 1 - s.w); s.y = clampN(s.y, 0, Math.max(0, 1 - s.h));
@@ -1728,13 +1735,13 @@
       return;
     }
     st.top = s.y * 100 + "%"; st.width = s.w * 100 + "%";
-    if (s.kind === "mark") { st.height = s.h * 100 + "%"; st.background = s.color; }
+    if (s.kind === "mark" || s.kind === "erase") { st.height = s.h * 100 + "%"; st.background = s.color; }
     if (s.kind === "pen") { st.height = s.h * 100 + "%"; st.stroke = s.color; el.querySelector("path").style.strokeWidth = s.size * pdScale() + "px"; }
   }
-  // The line of a drawing: through the middles, bent by the points. pdftool.py draws the same one.
+  // The line of a drawing: through the middles, bent by the points. apps/folio/pdftool.py draws the same one.
   const penPath = (pts) => `M${pts[0]}` + pts.slice(1, -1).map((p, n) => `Q${p} ${(p[0] + pts[n + 2][0]) / 2},${(p[1] + pts[n + 2][1]) / 2}`).join("") + `L${pts[pts.length - 1]}`;
   const penInk = (pts) => `<svg class="ink" viewBox="0 0 1 1" preserveAspectRatio="none"><path d="${penPath(pts)}"/><path class="hit" d="${penPath(pts)}"/></svg>`;
-  const NAMES = { image: "Picture", text: "Text", mark: "Highlight", pen: "Drawing" };
+  const NAMES = { image: "Picture", text: "Text", mark: "Highlight", erase: "White-out", pen: "Drawing" };
   function pdPaint() {
     const box = $("pdfStamps");
     box.innerHTML = "";
@@ -1778,7 +1785,7 @@
     pdMark();
   }
   const HINTS = { "": "Drag things to move them.", zoom: "Click to zoom in, Shift-click to zoom out.", text: "Click on the page and type.",
-    edit: "Click a line to change it.", mark: "Click a line, or drag a box.", pen: "Draw on the page." };
+    edit: "Click a line to change it.", mark: "Click a line, or drag a box.", erase: "Drag a box over what to hide. It covers, it does not remove.", pen: "Draw on the page." };
   function pdMode(mode) {
     pd.mode = mode; $("pdfPage").dataset.mode = mode;
     $("pdfTools").querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
@@ -1847,19 +1854,20 @@
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   }
   function pdDraw(e) {                       // the highlighter: drag a box, or click a line of text
-    const from = pdAt(e), page = pd.cur, el = document.createElement("div"), color = LOOK.mark.color;
+    const kind = pd.mode, from = pdAt(e), page = pd.cur, el = document.createElement("div"), color = kind === "erase" ? "#ffffff" : LOOK.mark.color;
     const box = (p) => ({ x: Math.min(from.x, p.x), y: Math.min(from.y, p.y), w: Math.abs(p.x - from.x), h: Math.abs(p.y - from.y) });
-    el.className = "stamp mark draft"; $("pdfStamps").append(el);
-    pdDrag(e, (m) => pdStyle(el, { kind: "mark", color, ...box(pdAt(m)) }), async (u) => {
+    el.className = `stamp ${kind} draft`; $("pdfStamps").append(el);
+    pdDrag(e, (m) => pdStyle(el, { kind, color, ...box(pdAt(m)) }), async (u) => {
       el.remove();
       let b = box(pdAt(u));
       if (b.w < 0.01 && b.h < 0.01) {
+        if (kind === "erase") return;
         const r = await api.pdf_line(page, from.x, from.y);
         if (!r || r.error || page !== pd.cur) return;
         b = { x: r.box[0], y: r.box[1], w: r.box[2], h: r.box[3] };
       }
-      pdPut({ kind: "mark", color, ...b });
-      if (pd.mode === "mark") pdSelect(null);      // ready for the next one
+      pdPut({ kind, color, ...b });
+      if (pd.mode === kind) pdSelect(null);      // ready for the next one
     });
   }
   function pdPen(e) {                        // draw by hand; every line is one thing
@@ -1891,7 +1899,7 @@
     if (pd.mode && onPage) {
       e.preventDefault();
       const at = pdAt(e);
-      if (pd.mode === "mark") pdDraw(e);
+      if (pd.mode === "mark" || pd.mode === "erase") pdDraw(e);
       else if (pd.mode === "pen") pdPen(e);
       else if (pd.mode === "zoom") pdZoom(pdZoomNow() * (e.shiftKey || e.altKey ? 1 / 1.5 : 1.5), { x: e.clientX, y: e.clientY });
       else if (pd.mode === "edit") pdEdit(at);
@@ -1960,7 +1968,7 @@
     for (const s of pd.items) {
       const { kind, page, x, y, w, h, color, size, pts } = s;
       if (kind === "image") out.push({ kind, id: s.pic, page, x, y, w });
-      else if (kind === "mark") out.push({ kind, page, x, y, w, h, color });
+      else if (kind === "mark" || kind === "erase") out.push({ kind, page, x, y, w, h, color });
       else if (kind === "pen") out.push({ kind, page, x, y, w, h, color, size, pts });
       else if (!s.text.trim()) continue;
       else if (PLAIN.test(s.text)) out.push({ kind, page, x, y, color, size: s.size, text: s.text, font: s.font, bold: !!s.bold, italic: !!s.italic });
@@ -2150,6 +2158,34 @@
   $("pdfThumbs").addEventListener("click", (e) => { const b = e.target.closest(".bin"); if (b) pdLeaveOut([pd.pages[+b.parentNode.dataset.i]]); });
   $("pdfThumbs").addEventListener("click", (e) => { const b = e.target.closest(".view-page"); if (b) { pd.on = null; pdShow(+b.parentNode.dataset.i); } });
   $("pdfThumbs").addEventListener("change", (e) => { pd.pages[+e.target.closest(".thumb").dataset.i].tick = e.target.checked; pdMark(); });
+  // Turning a page takes what is on it along. Pictures and new text stay upright at their new spot;
+  // highlights and drawings turn with the page.
+  function pdSpin(s, d, p) {
+    const spot = (x, y) => d === 90 ? [1 - y, x] : d === 180 ? [1 - x, 1 - y] : [y, 1 - x];
+    if (s.kind === "text") { [s.x, s.y] = spot(s.x, s.y); return; }
+    const [ax, ay] = spot(s.x, s.y), [bx, by] = spot(s.x + s.w, s.y + s.h);
+    if (s.kind === "image") { s.x = (ax + bx - s.w) / 2; s.y = (ay + by - s.h) / 2; return; }
+    Object.assign(s, { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) });
+    if (s.kind === "pen") s.pts = s.pts.map(([x, y]) => spot(x, y));
+  }
+  async function pdTurn(pages, d) {
+    for (const p of pages) {
+      const r = await api.pdf_turn(p.i, d);
+      if (r.error) { pdNote(r.error, true); break; }
+      Object.assign(p, { w: r.w, h: r.h, turn: (p.turn + d) % 360, thumb: null, fields: null });
+      for (const s of pd.items) if (s.page === p.i) pdSpin(s, d, p);
+    }
+    $("pdfFields").innerHTML = "";                       // boxes of the old direction, gone before the page is fitted
+    pdThumbs(); await pdShow(pd.cur);
+  }
+  document.querySelectorAll("[data-turn]").forEach((b) => b.onclick = async () => {
+    if (pd.busy || !pd.info) return;
+    const pages = pdPicked(), d = +b.dataset.turn;
+    if (pages.some((p) => pd.items.some((s) => s.edit && s.page === p.i))) { pdNote("Undo your text changes on this page before turning it.", true); return; }
+    pd.busy = true; pdMark();
+    try { await pdTurn(pages, d); pd.undo.push(() => pdTurn(pages, 360 - d)); }
+    finally { pd.busy = false; pdMark(); }
+  });
   $("pdfDelete").onclick = () => pdLeaveOut(pdPicked());
   $("pdfUndo").onclick = () => { const back = pd.undo.pop(); if (back) back(); pdMark(); };
   $("pdfLevel").addEventListener("click", (e) => {
@@ -2211,7 +2247,40 @@
   });
   $("capSplit").addEventListener("dblclick", () => { root.style.removeProperty("--cap-left"); keep("dt-cap-left", null); });
 
-  $("recent").addEventListener("click", (e) => { const b = e.target.closest(".pic"); if (b) api.open_file(b.dataset.path); });
+  $("recent").addEventListener("click", async (e) => {
+    const wrap = e.target.closest(".pic-wrap");
+    if (!wrap) return;
+    if (e.target.closest(".pic-del")) {              // one click: the picture goes to the Recycle Bin
+      const btn = wrap.querySelector(".pic-del");
+      btn.disabled = true;
+      const r = await api.capture_delete(wrap.dataset.path);
+      if (r.error) { btn.disabled = false; capNote(r.error, true); return; }
+      wrap.remove();
+      cap.total = Math.max(0, cap.total - 1);
+      const n = $("recent").querySelectorAll(".pic-wrap").length;
+      $("recentCount").textContent = n ? plural(cap.total, "picture") : "";
+      $("picClear").hidden = !n; $("clearAsk").hidden = true;
+      if (!n) $("recent").innerHTML = `<p class="empty">Your pictures will show here.</p>`;
+      capNote("Moved to the Recycle Bin. You can bring it back from there.");
+    } else if (e.target.closest(".pic")) {
+      api.open_file(wrap.dataset.path);
+    }
+  });
+  // Clear all: one question, because it takes every picture
+  $("picClear").onclick = () => {
+    $("clearText").textContent = `Move all ${plural(cap.total, "picture")} to the Recycle Bin?`;
+    $("clearAsk").hidden = false; $("clearNo").focus();
+  };
+  $("clearNo").onclick = () => { $("clearAsk").hidden = true; };
+  $("clearYes").onclick = async () => {
+    $("clearYes").disabled = true;
+    const r = await api.capture_clear_all();
+    $("clearYes").disabled = false;
+    $("clearAsk").hidden = true;
+    if (r.error) { capNote(r.error, true); return; }
+    await capRefresh();
+    capNote(`Moved ${plural(r.count, "picture")} to the Recycle Bin. You can bring them back from there.`);
+  };
 
   // ---------- chat: the team chat page of Digimo Mail, in a frame ----------
   // The page gets the app's own limited token by message, only after it says it is ready, and only at its own address.
@@ -2300,51 +2369,132 @@
   document.querySelector(".dock-tabs").addEventListener("click", (e) => { const b = e.target.closest(".dock-btn"); if (b) setMode(b.dataset.mode); });
 
   // ---------- Pulse: the computer, its drives, cleaning ----------
-  const pulse = { part: "computer", computer: null, drives: null, speeds: new Map(), testing: null, timer: null, twins: false, found: null, ticked: new Set(), busy: false };
+  const pulse = { part: "computer", computer: null, drives: null, speeds: new Map(), testing: null, timer: null, twins: false, found: null, ticked: new Set(), busy: false, open: new Set() };
   const plMac = /Mac/.test(navigator.platform);
   const plBin = plMac ? "Trash" : "Recycle Bin";
   function plNote(text, bad) { const n = $("plNote"); n.textContent = text || ""; n.hidden = !text; n.classList.toggle("bad", !!bad); }
-  const plFill = (el, html) => { el.innerHTML = html; el.setAttribute("aria-busy", "false"); };
+
+  // Hairline figures (github.com/lucasmarkes/hairline, MIT): small line drawings that answer the pointer.
+  // They show while the computer is being read, and the open drive keeps one that moves when it is touched.
+  const plLive = new Set();
+  const plDark = () => root.dataset.theme === "dark" || (root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  function plMount(box) {
+    for (const el of box.querySelectorAll("[data-fig]")) {
+      if (!window.Hairline || !Hairline[el.dataset.fig] || el.dataset.mounted) continue;
+      if (el.closest(".pl-drive:not(.open)")) continue;               // a closed drive draws its figure when it is opened
+      el.dataset.mounted = "1";
+      plLive.add({ el, fig: Hairline[el.dataset.fig](el, { theme: plDark() ? "dark" : "light", play: el.dataset.play === "1", intensity: .65, label: el.getAttribute("aria-label") || "" }) });
+    }
+  }
+  function plFree(box) { for (const x of plLive) if (box.contains(x.el) || !x.el.isConnected) { x.fig.destroy(); plLive.delete(x); } }
+  function plPlay(box, on) { for (const x of plLive) if (box.contains(x.el)) x.fig.update({ play: on }); }
+  const plRetheme = () => { for (const x of plLive) x.fig.update({ theme: plDark() ? "dark" : "light" }); };
+  new MutationObserver(plRetheme).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", plRetheme);
+
+  const plFill = (el, html) => { plFree(el); el.innerHTML = html; el.setAttribute("aria-busy", "false"); plMount(el); };
+  const plPause = (ms) => new Promise((r) => setTimeout(r, ms));
   // "Apple M4 · 10 cores": the name stays as it is, our own words follow the language
   const plParts = (v) => v.split(" · ").map((t) => [t, /^\d+ (cores|cycles|of \d+ slots)$|^\d+% charged$/.test(t)]);
+  // a list of steps that tick one after the other while the real answer is on its way
+  const plSteps = (title, steps, fig) => `<div class="card pl-card pl-scan"><div class="pl-fig" data-fig="${fig}" data-play="1" aria-label="${title}"></div><div><h2>${title}</h2><ul class="pl-steps">` +
+    steps.map((s, i) => `<li class="pl-step${i ? "" : " now"}">${s}</li>`).join("") + `</ul></div></div>`;
+  async function plWhile(box, work, ms) {
+    const steps = [...box.querySelectorAll(".pl-step")];
+    let k = 0;
+    const timer = setInterval(() => {
+      if (k < steps.length - 1) { steps[k].classList.replace("now", "done"); steps[++k].classList.add("now"); }
+    }, ms / steps.length);
+    const [got] = await Promise.all([work, plPause(ms)]);
+    clearInterval(timer);
+    return got;
+  }
+
   async function plShow() {
     if (!api || !api.pulse_computer) return;
     for (const b of $("plPart").children) { const on = b.dataset.p === pulse.part; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     for (const [p, id] of [["computer", "plComputer"], ["drives", "plDrives"], ["net", "plNet"], ["clean", "plClean"]]) $(id).hidden = p !== pulse.part;
     for (const el of document.querySelectorAll(".view-pulse [data-for]")) el.hidden = el.dataset.for !== pulse.part;
     if (pulse.part === "computer" && !pulse.computer) {
-      plFill($("plComputer"), `<p class="empty">Reading…</p>`);
-      pulse.computer = await api.pulse_computer();
-      plFill($("plComputer"), pulse.computer.groups.map((g) => `<div class="card pl-card"><h2>${esc(g.title)}</h2><dl>` +
-        g.rows.map(([k, v]) => `<div${k === "Problem" ? ' class="bad-text"' : ""}><dt>${esc(k)}</dt><dd>${plParts(v).map(([t, own]) => `<span${own ? "" : ' translate="no"'}>${esc(t)}</span>`).join(" · ")}</dd></div>`).join("") + `</dl></div>`).join("") +
-        `<div class="card pl-card"><h2>Downloads</h2><div class="pills">` + pulse.computer.links.map((n) => `<button class="pill" data-link="${esc(n)}">${esc(n)}</button>`).join("") + `</div></div>`);
+      plFill($("plComputer"), plSteps("Reading the computer", ["Looking at the parts", "Reading the drivers", "Finding the help pages"], "exploded"));
+      pulse.computer = await plWhile($("plComputer"), api.pulse_computer(), 1500);
+      plPaintComputer();
       $("plCopy").disabled = false;
     }
     if (pulse.part === "drives" && !pulse.drives) plDrives();
     if (pulse.part === "net") ntLook();
     if (pulse.part === "clean") plPaint();
   }
-  async function plDrives() {
-    if (!pulse.drives) plFill($("plDrives"), `<p class="empty">Reading…</p>`);
-    pulse.drives = await api.pulse_drives();
-    plPaintDrives();
+
+  // ----- the computer: what is in it, and where to go for each part -----
+  const plLinks = (links) => links && links.length ? `<span class="pl-links">` + links.map(([n, id]) => `<button class="pill pl-go" data-link="${esc(id)}" title="Open the page in your browser">${esc(n)}<svg><use href="#i-open"/></svg></button>`).join("") + `</span>` : "";
+  const PL_TIP = {
+    missing: (t) => `${t.n} ${t.n === 1 ? "device has" : "devices have"} no driver. Install the chipset driver from the maker of your mainboard, then restart.`,
+    gpu: (t) => `The driver of ${t.name} is ${t.months} months old. A newer one may be out.`,
+    bios: (t) => `The BIOS is ${t.months} months old. Look at the maker's page for a newer one. Update it only if you have a problem, and never while the power can fail.`,
+  };
+  function plPaintComputer() {
+    const c = pulse.computer, help = c.help || { rows: {}, tips: [] };
+    let i = 0;
+    const tips = help.tips.length ? `<div class="card pl-card pl-tips" style="--i:${i++}"><h2>Suggestions</h2><ul>` +
+      help.tips.map((t) => `<li><span class="pl-dotw"></span><span>${PL_TIP[t.id](t)}</span>${plLinks(t.links)}</li>`).join("") + `</ul></div>` : "";
+    plFill($("plComputer"), tips + c.groups.map((g) => `<div class="card pl-card" style="--i:${i++}"><h2>${esc(g.title)}</h2><dl>` +
+      g.rows.map(([k, v]) => `<div${k === "Problem" ? ' class="bad-text"' : ""}><dt>${esc(k)}</dt><dd>${plParts(v).map(([t, own]) => `<span${own ? "" : ' translate="no"'}>${esc(t)}</span>`).join(" · ")}</dd>${plLinks(help.rows[k + "|" + v])}</div>`).join("") + `</dl></div>`).join("") +
+      `<div class="card pl-card" style="--i:${i}"><h2>Downloads</h2><div class="pills">` + c.links.map((n) => `<button class="pill" data-link="${esc(n)}">${esc(n)}</button>`).join("") + `</div></div>`);
   }
+
+  // ----- the drives: health, partitions, and what Windows wrote in its log -----
   const PL_HEALTH = { good: ["Good", "ok"], watch: ["Watch", "warn"], bad: ["Failing", "bad"], "": ["Unknown", ""] };
   const PL_WHY = { good: "The drive reports no problems.", watch: "The drive reports wear or errors. Keep a copy of your files.",
     bad: "The drive reports that it is failing. Copy your files to another drive now.", "": "This drive does not tell its health. Many drives in a USB box do not." };
-  function plPaintDrives() {
-    plFill($("plDrives"), pulse.drives.map((d, n) => {
-      const [word, tone] = PL_HEALTH[d.health], full = d.used / d.total, sp = pulse.speeds.get(d.path);
-      const facts = [d.kind, d.temperature ? d.temperature + " °C" : "", d.wear != null ? `${d.wear}% worn` : "", d.hours ? `${d.hours} hours` : "", d.errors ? `${d.errors} errors` : ""].filter(Boolean);
-      return `<div class="card pl-card pl-drive"><div class="pl-head"><svg><use href="#i-drive"/></svg><h2 ${d.name === "Main drive" ? "" : 'translate="no"'}>${esc(d.name)}</h2><span class="muted" translate="no">${esc(d.model)}</span>` +
-        `<span class="pl-health ${tone}" title="${PL_WHY[d.health]}">${word}</span></div>` +
-        `<div class="cap-bar"><span class="${full > .9 ? "cap-add over" : "cap-add"}" style="width:${full * 100}%"></span></div>` +
-        `<div class="pl-line"><span>${bytes(d.free)} free of ${bytes(d.total)}</span></div>` +
-        (d.health === "watch" || d.health === "bad" ? `<p class="bad-text">${PL_WHY[d.health]}</p>` : "") +
-        `<div class="pl-line"><span class="muted">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</span>` +
-        (sp ? `<span class="pl-speed"><span>Write</span> <b>${bytes(sp.write)}/s</b> <span>Read</span> <b>${bytes(sp.read)}/s</b></span>` : "") +
-        `<button class="btn" data-speed="${n}"${pulse.testing !== null ? " disabled" : ""} title="Write and read one temporary file, about 6 seconds">${pulse.testing === n ? "Testing…" : "Speed"}</button></div></div>`;
-    }).join("") || `<p class="empty">Empty</p>`);
+  const PL_KINDS = { Data: "d", Reserved: "r", Recovery: "v", "Boot files": "b", Other: "r" };
+  const plWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  async function plDrives() {
+    plFill($("plDrives"), plSteps("Checking the drives", ["Finding the drives", "Reading health and wear", "Mapping the partitions", "Looking for errors"], "cabinet"));
+    pulse.drives = await plWhile($("plDrives"), api.pulse_drives(), 2600);
+    plPaintDrives(true);
+  }
+  function plDriveHtml(d, n, enter) {
+    const [word, tone] = PL_HEALTH[d.health], full = d.used / d.total, sp = pulse.speeds.get(d.path), open = pulse.open.has(d.path), p = d.problems;
+    const facts = [d.kind, d.temperature ? d.temperature + " °C" : "", d.wear != null ? `${d.wear}% worn` : "", d.hours ? `${d.hours} hours` : "", d.errors ? `${d.errors} errors` : ""].filter(Boolean);
+    const why = p && p.count ? (p.many ? `Windows wrote very many disk errors about this drive in the last 14 days. The last one was ${plWhen(p.last)}.` : `Windows wrote ${plural(p.count, "disk error")} about this drive in the last 14 days. The last one was ${plWhen(p.last)}.`) : PL_WHY[d.health];
+    const more = [["Type", d.kind], ["Connection", d.bus], ["Layout", d.style], ["Firmware", d.firmware], ["Temperature", d.temperature ? d.temperature + " °C" : ""],
+      ["Wear", d.wear != null ? `${d.wear}% worn` : ""], ["Powered on", d.hours ? `${d.hours} hours` : ""], ["Errors", d.errors ? String(d.errors) : (d.health ? "0" : "")]].filter(([, v]) => v);
+    const total = (d.parts || []).reduce((s, x) => s + x.size, 0) || 1;
+    const map = d.parts && d.parts.length ? `<div class="pl-sub"><h3>Partitions</h3><div class="pl-map" role="img" aria-label="Partitions">` +
+      d.parts.map((x, k) => `<span class="pl-seg k-${PL_KINDS[x.kind] || "r"}${x.letter === d.name[0] ? " here" : ""}" style="flex:${Math.max(x.size / total, .04)};--k:${k}"></span>`).join("") + `</div><ul class="pl-parts">` +
+      d.parts.map((x) => `<li><i class="pl-key k-${PL_KINDS[x.kind] || "r"}"></i><b translate="no">${x.letter ? esc(x.letter) + ":" : "&ndash;"}</b><span translate="no">${esc(x.label)}</span>` +
+        `<span class="muted"><span translate="no">${esc(x.fs)}</span>${x.fs ? " · " : ""}<span>${x.kind}</span></span><span class="num">${bytes(x.size)}</span></li>`).join("") + `</ul></div>` : "";
+    return `<div class="card pl-card pl-drive${open ? " open" : ""}${enter ? " enter" : ""}" data-n="${n}" style="--i:${n}">` +
+      `<button class="pl-head" data-open="${n}" aria-expanded="${open}"><svg><use href="#i-drive"/></svg><h2 ${d.name === "Main drive" ? "" : 'translate="no"'}>${esc(d.name)}</h2><span class="muted" translate="no">${esc(d.model)}</span>` +
+      `<span class="pl-health ${tone}" title="${PL_WHY[d.health]}">${word}</span><svg class="pl-chev"><use href="#i-chevron"/></svg></button>` +
+      `<div class="cap-bar"><span class="${full > .9 ? "cap-add over" : "cap-add"}" style="width:${full * 100}%"></span></div>` +
+      `<div class="pl-line"><span>${bytes(d.free)} free of ${bytes(d.total)}</span></div>` +
+      (d.health === "watch" || d.health === "bad" ? `<p class="bad-text">${why}</p>` : "") +
+      `<div class="pl-more"><div class="pl-more-in"><div class="pl-open">` +
+        `<div class="pl-info">` + map +
+        `<div class="pl-sub"><h3>Health</h3><p>${why}</p>${p && p.count ? `<p class="muted">Copy your important files to another drive now. Then check the cable and the slot.</p>` : ""}${d.system ? `<p class="muted">This drive holds files that Windows needs to start.</p>` : ""}</div>` +
+        (more.length ? `<div class="pl-sub"><h3>Details</h3><dl class="pl-facts">` + more.map(([k, v]) => `<div><dt>${k}</dt><dd translate="no">${esc(v)}</dd></div>`).join("") + `</dl></div>` : "") +
+        `<div class="pl-acts"><button class="btn" data-see="${esc(d.path)}"><svg><use href="#i-folder"/></svg>Open</button></div></div>` +
+        `<div class="pl-fig" data-fig="cabinet" aria-label="A rack of drives. Move the pointer over it."></div>` +
+      `</div></div></div>` +
+      `<div class="pl-line"><span class="muted">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</span>` +
+      (sp ? `<span class="pl-speed"><span>Write</span> <b>${bytes(sp.write)}/s</b> <span>Read</span> <b>${bytes(sp.read)}/s</b></span>` : "") +
+      `<button class="btn" data-speed="${n}"${pulse.testing !== null ? " disabled" : ""} title="Write and read one temporary file, about 6 seconds">${pulse.testing === n ? "Testing…" : "Speed"}</button></div></div>`;
+  }
+  function plPaintDrives(enter) {
+    plFill($("plDrives"), pulse.drives.map((d, n) => plDriveHtml(d, n, enter)).join("") || `<p class="empty">Empty</p>`);
+    for (const card of $("plDrives").querySelectorAll(".pl-drive.open")) card.dataset.shown = "1";
+  }
+  // one card again (a speed test ended) without the others starting over
+  function plCard(n) {
+    const old = $("plDrives").querySelector(`.pl-drive[data-n="${n}"]`);
+    if (!old) return;
+    plFree(old);
+    const t = document.createElement("template");
+    t.innerHTML = plDriveHtml(pulse.drives[n], n, false);
+    old.replaceWith(t.content.firstElementChild);
+    plMount($("plDrives").querySelector(`.pl-drive[data-n="${n}"]`));
   }
   $("plPart").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { pulse.part = b.dataset.p; plNote(""); plShow(); } });
   $("plComputer").addEventListener("click", (e) => { const b = e.target.closest("[data-link]"); if (b) api.pulse_link(b.dataset.link); });
@@ -2352,15 +2502,30 @@
     const bad = await api.copy_text(pulse.computer.groups.map((g) => tr(g.title) + "\n" + g.rows.map(([k, v]) => `${tr(k)}: ${plParts(v).map(([t, own]) => own ? tr(t) : t).join(" · ")}`).join("\n")).join("\n\n"));
     plNote(bad ? "Not copied: " + bad : "Copied.", !!bad);
   };
-  $("plAgain").onclick = () => { plNote(""); plDrives(); };
+  $("plAgain").onclick = () => { plNote(""); pulse.drives = null; plDrives(); };
   $("plDrives").addEventListener("click", async (e) => {
+    const h = e.target.closest("[data-open]");
+    if (h) {                                                // open or close the details of a drive
+      const card = h.closest(".pl-drive"), d = pulse.drives[+h.dataset.open], on = !card.classList.contains("open");
+      card.classList.toggle("open", on); h.setAttribute("aria-expanded", String(on));
+      on ? pulse.open.add(d.path) : pulse.open.delete(d.path);
+      if (on) plMount(card);
+      return;
+    }
+    const s = e.target.closest("[data-see]");
+    if (s) return api.reveal(s.dataset.see);
     const b = e.target.closest("[data-speed]");
     if (!b || pulse.testing !== null) return;
-    pulse.testing = +b.dataset.speed; plNote(""); plPaintDrives();
-    const d = pulse.drives[pulse.testing], r = await api.pulse_speed(d.path);
+    const n = pulse.testing = +b.dataset.speed, card = b.closest(".pl-drive");
+    plNote("");
+    for (const x of $("plDrives").querySelectorAll("[data-speed]")) x.disabled = true;
+    b.textContent = "Testing…";
+    card.classList.add("testing"); plPlay(card, true);          // the drawing in the card runs while the file is written and read
+    const d = pulse.drives[n], r = await api.pulse_speed(d.path);
     pulse.testing = null;
     if (r.error) plNote(r.error, true); else pulse.speeds.set(d.path, r);
-    plPaintDrives();
+    for (const x of $("plDrives").querySelectorAll("[data-speed]")) x.disabled = false;
+    plCard(n);
   });
 
   // internet: looks every two seconds while it is on screen, faster while the speed test runs
@@ -2423,13 +2588,14 @@
 
   // cleaning: search first, tick, then move to the Trash. Nothing is ticked by itself.
   const PL_JUNK = { Caches: "Copies that programs keep to be faster. They make them again.", Logs: "Reports of programs.", Temporary: "Leftovers of programs." };
-  function plPaint() {
+  function plPaint(still) {
     const f = pulse.found, box = $("plResult");
+    box.classList.toggle("still", !!still);
     if (!f) plFill(box, "");
     else if (!f.length) plFill(box, `<div class="card pl-card"><p class="empty">${pulse.twins ? "No duplicates found." : "Nothing to clean."}</p></div>`);
-    else if (!pulse.twins) plFill(box, `<ul class="card pl-list">` + f.map((k) => `<li><label><input type="checkbox" data-k="${esc(k.name)}"${pulse.ticked.has(k.name) ? " checked" : ""}><b>${esc(k.name)}</b><span class="muted">${PL_JUNK[k.name] || ""}</span><span class="num">${bytes(k.bytes)}</span></label></li>`).join("") + `</ul>`);
-    else plFill(box, f.map((g) => `<ul class="card pl-list"><li class="pl-group"><b translate="no">${esc(g.files[0].path.split(/[\\/]/).pop())}</b><span class="num">${bytes(g.bytes)}</span></li>` +
-      g.files.map((x) => `<li><label><input type="checkbox" data-k="${esc(x.path)}"${pulse.ticked.has(x.path) ? " checked" : ""}><span class="pl-path" translate="no" title="${esc(x.path)}">&lrm;${esc(x.path)}</span><span class="muted">${new Date(x.mtime * 1000).toLocaleDateString("en-CA")}</span></label>` +
+    else if (!pulse.twins) plFill(box, `<ul class="card pl-list">` + f.map((k, i) => `<li style="--i:${i}"><label><input type="checkbox" data-k="${esc(k.name)}"${pulse.ticked.has(k.name) ? " checked" : ""}><b>${esc(k.name)}</b><span class="muted">${PL_JUNK[k.name] || ""}</span><span class="num">${bytes(k.bytes)}</span></label></li>`).join("") + `</ul>`);
+    else plFill(box, f.map((g, j) => `<ul class="card pl-list"><li class="pl-group" style="--i:${j}"><b translate="no">${esc(g.files[0].path.split(/[\\/]/).pop())}</b><span class="num">${bytes(g.bytes)}</span></li>` +
+      g.files.map((x) => `<li style="--i:${j + 1}"><label><input type="checkbox" data-k="${esc(x.path)}"${pulse.ticked.has(x.path) ? " checked" : ""}><span class="pl-path" translate="no" title="${esc(x.path)}">&lrm;${esc(x.path)}</span><span class="muted">${new Date(x.mtime * 1000).toLocaleDateString("en-CA")}</span></label>` +
         `<button class="icon-btn" data-see="${esc(x.path)}" title="Show in folder" aria-label="Show in folder"><svg><use href="#i-open"/></svg></button></li>`).join("") + `</ul>`).join(""));
     $("plExtra").hidden = pulse.part !== "clean" || !pulse.twins || !f || !f.length;
     plSum();
@@ -2449,9 +2615,15 @@
     $("plScan").disabled = $("plTwins").disabled = on;
     plSum();
   }
+  // while it searches: a sieve that shakes, and a line that sweeps
+  function plRunShow(on) {
+    const run = $("plRun");
+    run.hidden = !on;
+    if (on) { plFree(run); run.querySelector(".pl-fig").dataset.mounted = ""; plMount(run); } else plFree(run);
+  }
   function plSearch(twins) {
     pulse.twins = twins; pulse.found = null; pulse.ticked.clear(); plNote(""); plPaint(); plBusy(true);
-    $("plRun").hidden = false;
+    plRunShow(true);
     clearInterval(pulse.timer);
     pulse.timer = setInterval(async () => {
       const s = await api.pulse_status();
@@ -2459,7 +2631,7 @@
       $("plRunText").textContent = `${plural(s.files, "file")} · ${bytes(s.bytes)}`;
       if (!s.done || !pulse.timer) return;
       clearInterval(pulse.timer); pulse.timer = null;
-      $("plRun").hidden = true;
+      plRunShow(false);
       if (s.error) plNote(s.error, s.error !== "Stopped");
       else { pulse.found = s.found; if (s.more) plNote(`Showing the 200 biggest. ${s.more} more are smaller.`); }
       plBusy(false); plPaint();
@@ -2471,7 +2643,7 @@
     if (r && r.error) plNote(r.error, true); else if (r) plSearch(true);
   };
   $("plStop").onclick = () => api.pulse_stop();
-  $("plExtra").onclick = () => { pulse.ticked = new Set(pulse.found.flatMap((g) => g.files.slice(1).map((x) => x.path))); plPaint(); };
+  $("plExtra").onclick = () => { pulse.ticked = new Set(pulse.found.flatMap((g) => g.files.slice(1).map((x) => x.path))); plPaint(true); };
   $("plResult").addEventListener("change", (e) => {
     const k = e.target.dataset.k;
     if (e.target.checked) pulse.ticked.add(k); else pulse.ticked.delete(k);
@@ -2483,10 +2655,11 @@
   $("plGo").onclick = async () => {
     if (!confirm(tr(`Move ${bytes(pulse.size)} to the ${plBin}? You can put it back from there.`))) return;
     plBusy(true); plNote("Moving…");
-    const r = await (pulse.twins ? api.pulse_clean_twins : api.pulse_clean)([...pulse.ticked]);
+    for (const box of $("plResult").querySelectorAll("input:checked")) box.closest("li").classList.add("leaving");   // the chosen lines slide away, toward the bin
+    const [r] = await Promise.all([pulse.twins ? api.pulse_clean_twins([...pulse.ticked]) : api.pulse_clean([...pulse.ticked]), plPause(420)]);
     const s = await api.pulse_status();
     pulse.found = s && s.found; pulse.ticked.clear(); pulse.drives = null;
-    plBusy(false); plPaint();
+    plBusy(false); plPaint(true);
     plNote([`Moved ${bytes(r.bytes)} to the ${plBin}.`, r.moved ? "Empty it to get the space back." : "", r.kept ? `${plural(r.kept, "file")} stayed, because a program uses them or they changed.` : ""].filter(Boolean).join(" "), !!r.kept);
   };
 

@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import certifi
 import psutil
 
-import settings
+from core import settings
 
 MAC, WINDOWS = sys.platform == "darwin", sys.platform == "win32"
 EVERY = 2                    # seconds between two looks at the counters

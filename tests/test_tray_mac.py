@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if sys.platform == "darwin":
     import bigmove
-    import tray_mac
+    from desktop import tray_mac
 
 
 @unittest.skipUnless(sys.platform == "darwin", "Mac only")

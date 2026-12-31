@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import net  # noqa: E402
+from apps.pulse import net  # noqa: E402
 
 NATIVE = sys.platform in ("win32", "darwin")
 

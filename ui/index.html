@@ -31,6 +31,7 @@
   <symbol id="i-pipette" viewBox="0 0 24 24"><path d="m14.5 5.5 4 4"/><path d="M16.2 3.8a2.1 2.1 0 0 1 3 3L17 9l-4-4z"/><path d="m13 7-8.2 8.2a2 2 0 0 0-.5 1l-.3 3.3 3.3-.3a2 2 0 0 0 1-.5L16.5 10.5"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15 9V6.2A2.2 2.2 0 0 0 12.8 4H6.2A2.2 2.2 0 0 0 4 6.2v6.6A2.2 2.2 0 0 0 6.2 15H9"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.7-5 2.7 1-5.6-4.1-4 5.6-.8z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5M14 11v5"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></symbol>
   <symbol id="i-media" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="13" rx="2.5"/><path d="M7 4h11a3 3 0 0 1 3 3v9"/><path d="m8.5 10.8 4.6 2.7-4.6 2.7z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></symbol>
@@ -43,6 +44,10 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M13 4h7v7m0-7-9 9"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
   <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-turn-left" viewBox="0 0 24 24"><path d="M4 4v5h5"/><path d="M4.5 9A8 8 0 1 1 5 16"/></symbol>
+  <symbol id="i-turn-right" viewBox="0 0 24 24"><path d="M20 4v5h-5"/><path d="M19.5 9A8 8 0 1 0 19 16"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M8 4v16m0 0-4-4m4 4 4-4M16 20V4m0 0-4 4m4-4 4 4"/></symbol>
+  <symbol id="i-erase" viewBox="0 0 24 24"><path d="m14 4 6 6-9 9H7l-3-3z"/><path d="m9 9 6 6M11 19h9"/></symbol>
   <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5M10.500 8v5M8 10.500h5"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7.500V5h14v2.500M12 5v14M9 19h6"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19.500 8.500a2.100 2.100 0 0 0-3-3L5 17z"/><path d="m14.500 7.500 3 3"/></symbol>
@@ -178,7 +183,7 @@
         <div class="tile"><span class="tile-label">Sent</span><b class="tile-value" id="tSent">0 B</b><span class="tile-sub" id="tSentSub">of 0 B</span></div>
         <div class="tile"><span class="tile-label">Files</span><b class="tile-value" id="tFiles">0</b><span class="tile-sub" id="tFilesSub">of 0</span></div>
         <div class="tile"><span class="tile-label">Speed</span><b class="tile-value" id="tSpeed">–</b><span class="tile-sub" id="tSpeedSub">&nbsp;</span></div>
-        <div class="tile"><span class="tile-label">Left</span><b class="tile-value" id="tLeft">–</b><span class="tile-sub" id="tLeftSub">0 s elapsed</span></div>
+        <div class="tile"><span class="tile-label">Time left</span><b class="tile-value" id="tLeft">–</b><span class="tile-sub" id="tLeftSub">0 s elapsed</span></div>
       </div>
 
       <div class="card chart-card">
@@ -261,7 +266,8 @@
      </div>
      <div class="cap-split" id="capSplit" role="separator" aria-orientation="vertical" aria-label="Drag to make the tools or the gallery wider" tabindex="0"></div>
      <div class="cap-gallery card">
-      <div class="recent-head"><h2>Recent</h2><span class="muted" id="recentCount"></span></div>
+      <div class="recent-head"><h2>Recent</h2><span class="muted" id="recentCount"></span><button class="link-btn clear-all" id="picClear" hidden><svg><use href="#i-trash"/></svg>Clear all</button></div>
+      <div class="clear-ask" id="clearAsk" role="alert" hidden><span id="clearText"></span><span class="clear-btns"><button class="pic-yes" id="clearYes">Move all</button><button class="pic-no" id="clearNo">Keep</button></span></div>
       <div class="recent" id="recent"><p class="empty">Empty</p></div>
      </div>
     </section>
@@ -451,6 +457,7 @@
        <button data-mode="edit" aria-pressed="false" title="Click a line of text to change it"><svg><use href="#i-edit"/></svg>Edit</button>
        <button data-mode="mark" aria-pressed="false" title="Highlight: click a line, or drag over the page"><svg><use href="#i-mark"/></svg>Mark</button>
        <button data-mode="pen" aria-pressed="false" title="Draw on the page"><svg><use href="#i-draw"/></svg>Pen</button>
+       <button data-mode="erase" aria-pressed="false" title="White-out: drag a box over what to hide"><svg><use href="#i-erase"/></svg>Erase</button>
        <hr>
        <button id="pdfSign" title="Draw your signature"><svg><use href="#i-pen"/></svg>Sign</button>
        <button id="pdfLogo" title="Add a logo, or a picture of your signature"><svg><use href="#i-image"/></svg>Logo</button>
@@ -476,6 +483,11 @@
         <button class="icon-btn" id="pdfZoomIn" title="Zoom in" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button>
         <output id="pdfZoomText"></output>
         <button class="btn" id="pdfZoomFit" aria-pressed="true" title="Show the whole page">Fit</button>
+       </div>
+       <div class="pdf-turn" role="group" aria-label="Turn the page">
+        <button class="btn" data-turn="270" title="Turn left. Ticked pages, or the page you see."><svg><use href="#i-turn-left"/></svg>Left</button>
+        <button class="btn" data-turn="90" title="Turn right. Ticked pages, or the page you see."><svg><use href="#i-turn-right"/></svg>Right</button>
+        <button class="btn" data-turn="180" title="Turn upside down. Ticked pages, or the page you see."><svg><use href="#i-flip"/></svg>Flip</button>
        </div>
       </div>
      </div>
@@ -538,7 +550,7 @@
        <div><b>Temporary</b><span class="muted">Files that have not changed for a week</span><button class="btn" id="plScan">Search</button></div>
        <div><b>Duplicates</b><span class="muted">Files with exactly the same content</span><button class="btn" id="plTwins"><svg><use href="#i-folder"/></svg>Folder</button></div>
       </div>
-      <div class="card pl-run" id="plRun" hidden><span class="pill wait">Searching…</span><span class="num" id="plRunText"></span><button class="btn" id="plStop">Stop</button></div>
+      <div class="card pl-run" id="plRun" hidden><div class="pl-fig" data-fig="sieve" data-play="1" aria-label="Sieves that shake while the search runs"></div><div class="pl-run-text"><span class="pl-wait">Searching…</span><span class="num" id="plRunText"></span><span class="pl-sweep"></span></div><button class="btn" id="plStop">Stop</button></div>
       <div class="pl-stack" id="plResult"></div>
      </div>
      <div class="foot" data-for="computer"><span class="stash-safe">Nothing is sent. Serial numbers are left out.</span><button class="primary" id="plCopy" disabled title="Copy the whole list, ready to paste"><svg><use href="#i-copy"/></svg>Copy</button></div>
@@ -578,6 +590,7 @@
 </footer>
 
 <script src="demo.js"></script>
+<script src="hairline.js"></script>
 <script src="pt.js"></script>
 <script src="lang.js"></script>
 <script src="app.js"></script>

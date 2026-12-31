@@ -15,7 +15,7 @@ import time
 
 from PIL import Image
 
-import imagetool
+from apps.morph import imagetool
 
 MAX_PROBLEMS = 200        # how many failed pictures are listed (the count is always exact)
 

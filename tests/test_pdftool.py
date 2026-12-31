@@ -15,7 +15,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 import bigmove
-import pdftool
+from apps.folio import pdftool
 
 
 def photo(w=1600, h=1200):
@@ -144,6 +144,27 @@ class PdfTest(Base):
         with open(bad, "wb") as f:
             f.write(b"not a pdf")
         self.assertIn("error", bigmove.Api().pdf_open(bad))
+
+
+class TurnTest(Base):
+    def test_turns_are_shown_and_saved_on_top_of_the_page_own_rotation(self):
+        for rotate in (0, 90):
+            pdf = self.open(pages=2, rotate=rotate)
+            w, h = pdf.sizes[0]
+            self.assertEqual(pdf.turn(0, 90), (h, w))
+            pdf.turn(0, 90)
+            self.assertEqual(pdf.sizes[0], (w, h))
+            pages = PdfReader(io.BytesIO(pdf.build())).pages
+            self.assertEqual([p.rotation % 360 for p in pages], [(rotate + 180) % 360, rotate])
+            self.assertEqual(PdfReader(io.BytesIO(pdf.build([0]))).pages[0].rotation % 360, (rotate + 180) % 360)
+            pdf.turn(0, 180)
+            self.assertEqual(pdf.turns, {})
+
+    def test_white_out_covers_what_is_under_it_on_a_turned_page(self):
+        pdf = self.open(pages=1, picture=None)
+        pdf.turn(0, 180)
+        item = {"kind": "erase", "page": 0, "x": 0, "y": 0, "w": 1, "h": 1, "color": "#ffffff"}
+        self.assertEqual(look(pdf.build(items=[item])).convert("L").getextrema(), (255, 255))
 
 
 class WriteTest(Base):
