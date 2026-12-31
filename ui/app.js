@@ -2502,7 +2502,20 @@
     const bad = await api.copy_text(pulse.computer.groups.map((g) => tr(g.title) + "\n" + g.rows.map(([k, v]) => `${tr(k)}: ${plParts(v).map(([t, own]) => own ? tr(t) : t).join(" · ")}`).join("\n")).join("\n\n"));
     plNote(bad ? "Not copied: " + bad : "Copied.", !!bad);
   };
-  $("plAgain").onclick = () => { plNote(""); pulse.drives = null; plDrives(); };
+  // Refresh: everything is read again, on every tab. What is on screen stays until the new answer is there.
+  // The speed tests and the duplicate search only start when they are asked for.
+  $("plRefresh").onclick = async () => {
+    const b = $("plRefresh");
+    b.disabled = true; b.classList.add("busy"); b.setAttribute("aria-busy", "true"); plNote("");
+    if (!pulse.busy && !(pulse.twins && pulse.found)) $("plScan").onclick();
+    if (pulse.part === "net") ntLook();
+    const [computer, drives] = await Promise.allSettled([api.pulse_computer(), api.pulse_drives(), plPause(600)]);
+    if (computer.status === "fulfilled") { pulse.computer = computer.value; plPaintComputer(); $("plCopy").disabled = false; }
+    if (drives.status === "fulfilled" && pulse.testing === null) { pulse.drives = drives.value; plPaintDrives(false); }
+    b.disabled = false; b.classList.remove("busy"); b.setAttribute("aria-busy", "false");
+    const failed = computer.status === "rejected" || drives.status === "rejected";
+    plNote(failed ? "Not everything could be read. Try again." : "Read again.", failed);
+  };
   $("plDrives").addEventListener("click", async (e) => {
     const h = e.target.closest("[data-open]");
     if (h) {                                                // open or close the details of a drive

@@ -34,7 +34,7 @@ from desktop import tray
 if sys.platform == "darwin":
     from desktop import tray_mac
 
-VERSION = "1.2.7"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
+VERSION = "1.2.8"   # raise the last number each release; after 10 it rolls over (1.0.10 -> 1.1.0)
 
 
 def resource(*parts):
