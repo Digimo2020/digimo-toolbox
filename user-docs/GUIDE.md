@@ -2,7 +2,7 @@
 
 Digimo Toolbox is one small app with eight tools for everyday office work. It runs on Windows and on Mac. This guide says what each tool is for, who it helps and how to use it.
 
-Written for version 1.2.2. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
+Written for version 1.2.5. Made by **Kazi Fahim** at Digimo: [GitHub](https://github.com/Digimo2020), [LinkedIn](https://www.linkedin.com/in/fahimdigital).
 
 ## The nine tools
 
@@ -141,13 +141,26 @@ New to Folio? Click **Sample** for a practice form.
 
 ## Hub: open your important links
 
-1. Click **Add**. Paste the link, give it a name and type a folder, for example "Accounts".
-2. Click **Save**.
-3. Click the link to open it in your browser.
+1. Copy a link in your browser.
+2. Open Hub and paste it: press Ctrl+V (on a Mac Cmd+V), or right-click and choose **Paste**. You can also double-click an empty place or click **Add**, then paste the link and click **Save**.
+3. Wait a moment. Hub adds the title, a short text and a picture of the page.
+4. Click a card to open the link in your browser.
 
-- To find a link, click its folder or use **Search**.
-- To make a new folder, type a new name in **Folder**. A folder without links disappears by itself.
-- Your links are on your computer only. Other people do not see them.
+| Button | What it does |
+|---|---|
+| **Cards** and **List** | Cards show pictures. The list shows more links at once |
+| Star | Makes the link a favorite. Favorites come first |
+| Arrows | Move the link up or down |
+| Pencil | Changes the link, name, folder and tags |
+| Bin | Deletes the link. Click **Undo** to bring it back |
+
+- **Folder:** Hub chooses one for you, for example "Videos" for YouTube. If you change the folder, your next link of that site goes there too.
+- **Tags** are words you add yourself, with commas between them: work, ads. One link can have several tags, but only one folder.
+- To find a link, click a folder or tag at the top, or use **Search**.
+- A folder or tag without links disappears by itself.
+- If a page has changed, click the pencil and then **Refresh**.
+- A private document shows no title or picture, because Hub does not sign in anywhere. Give it a name yourself with the pencil.
+- Your links are on your computer only. Other people do not see them. When you add a link, Hub opens its page once, as your browser would.
 - A link does not give access. To open a private document, you still need permission from its owner.
 
 ## Pulse: check your computer
